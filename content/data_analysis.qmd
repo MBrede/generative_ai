@@ -1,6 +1,7 @@
 ---
 toc-title: '![](){width=240px}<br> <h3>Data analysis</h3>'
 ---
+<!-- i need an image, a robot doing (data) science -->
 
 # LLM-based Data Analysis
 
@@ -40,7 +41,7 @@ Problematisierung: „Wie weit darf man dem trauen? Wo sind Risiken?“ (Stichwo
 
 
 ## Key Concepts
-
+<!-- following sentence too short, unclear. "in order to talk about... we need to clarify the terms and concepts first." -->
 In LLM-based data analysis we need clear language to talk about what the system is doing. We will use the following terms (adapted from [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]):
 
 ### Hypothesis
@@ -48,6 +49,7 @@ In LLM-based data analysis we need clear language to talk about what the system 
 ::: {.callout-note}
 ## ℹ️ Info 
 A __hypothesis__ is a testable prediction or proposed explanation for a phenomenon, based on limited evidence that serves as a starting point for further investigation. It typically takes the form of an "if-then" statement that can be supported or refuted through experimentation and observation. A good scientific hypothesis must be __falsifiable__ — meaning there must be a possible way to prove it wrong through empirical evidence.
+<!-- give a positive and negative example, hypothesis: “Mobile users have a higher return rate than desktop users.”, not a hypothesis: “What is the average return rate by device_type?”, maybe use other examples -->
 :::
 
 A **hypothesis** is a testable, domain-specific assumption about the data.
@@ -147,7 +149,7 @@ Insightfulness depends on:
 - the *domain*,
 - and the *context* of use.
 
-<!-- In research and practice, people often think of insightfulness as a combination of these underlying factors. -->
+In research and practice, people often think of insightfulness as a combination of these underlying factors. 
 
 These metrics cannot be explicitly calculated given only the dataset as input and must be estimated by the user [@perezLLMBasedApproachInsight2025]. 
 
@@ -191,11 +193,13 @@ We will now see how these ideas shape a concrete pipeline architecture.
 
 We will use a 4-component architecture:
 
+<!-- the hypothesis generator actually consists of two steps, here, maybe split up? see also content below. i think it should be split into two concepts/tasks more clearly-->
 1. **Hypothesis generator**
 2. **Query agent**
 3. **Summarizer**
 4. **Optional verifier**
 
+<!-- in the real world, we also want to enable user questions to be inserted and not solely rely on an llm to generate these. your stakeholder or boss might have questions. -->
 ```{mermaid}
 flowchart LR
     A[Data desription] --> B(Hypothesis Generator)
@@ -215,7 +219,7 @@ Data flow (intuitively):
 - The summarizer aggregates low-level answers into human-readable insights and explicit claims.
 - The optional verifier (not shown) checks these claims for correctness and flags issues.
 
-<!-- In your final project, some of these components might already exist (e.g. you may already have an agent with tools). Today we focus on the data analysis side. -->
+In your final project, some of these components might already exist (e.g. you may already have an agent with tools). Today we focus on the data analysis side.
 
 ### Running Example (Use Case)
 
@@ -281,11 +285,6 @@ As shown above, the hypothesis generator has two tasks.
 1. Produce a hypothesis or a  high-level question regarding the data set. 
 2. Break down the hypothesis or high-level question into several low-level questions. 
 
-<!-- We introduced a hypothesis generator in the last session. Today, we will expand it to additionally break a hypothesis down into smaller questions. The hypothesis generator is responsible for:
-
-- turning a high-level task or dataset description into
-    - high-level, domain-relevant hypotheses and/or
-    - concrete low-level questions that the query agent can answer. -->
 
 ### Concept
 
@@ -365,7 +364,7 @@ The design of prompts is important:
 ::: {.callout-note}
 
 ## 📝 Task
-
+<!-- see above, maybe it makes more sense to split the task. also we should encourage use of adk as the framework of choice. -->
 Build a Hypothesis Generator. 
 
 1. Find an interesting dataset (e.g. fom [the world bank](https://data.worldbank.org/)) and load it. You can, of course, also use the fictitious e-commerce dataset from the example, but it is more fun with real data. 
@@ -455,6 +454,7 @@ This is still not bullet-proof, but much safer than unconstrained `exec`.
 * Blacklist certain patterns (`import`, `__`, `open(`, `os.`).
 * Let an LLM-as-a-judge check whether the code is safe before execution.
 * Use sandboxing (separate process / container (docker env)) with resource limits.
+<!-- is sandboxing easy? can it be done in like 10 minutes or so? if so, give a minimal example in a tip box -->
 
 Each approach trades off safety, flexibility and implementation complexity. The safest option, of course, is to ask an expert. (On the other hand, the expert will almost certainly just say __"NO"__.)
 
@@ -529,6 +529,7 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
 
 ## Summarizer
 
+<!-- basically we want to answer the hypothesis or original question here.  -->
 The summarizer turns multiple low-level answers into:
 
 - more coherent, high-level insights and
@@ -563,6 +564,7 @@ System message:
     You are a data analyst. You write short, high-quality data insights and extract atomic claims.
 
 User message:
+<!-- also give the original hypothesis or question here -->
 
     You are given answers to several low-level data questions:
 
@@ -608,6 +610,7 @@ User message:
 **Goal:** Practice turning fragmented analysis results into structured insights and claims.
 
 **Note:** This is where state-of-the-art models struggle (at least in 2025), see [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]. Don't be too frustrated if it does not work with small open-source models. It is, however, good for educational purposes to experience the limits of LLMs. 
+6. Upload your notebook to Moodle.
 
 :::
 
