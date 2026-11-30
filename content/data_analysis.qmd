@@ -1,5 +1,5 @@
 ---
-toc-title: '![](){width=240px}<br> <h3>Data analysis</h3>'
+toc-title: '![](){width=240px}<br> <h3>LLM-based Data Analysis</h3>'
 ---
 <!-- i need an image, a robot doing (data) science -->
 
@@ -18,7 +18,7 @@ By now you have seen:
 - agent systems and LLM pipelines,
 - LLM-as-a-judge style evaluation.
 
-Today we zoom in on the **“data analysis”** capability that your final project should support:
+Today we zoom in on the **“data analysis”** capability that may be part of your final project:
 
 > A system that can *talk to a dataset* and decide which analysis steps to perform, then execute them and turn the results into human-readable insights.
 
@@ -36,7 +36,7 @@ Throughout, we use a **running example** from e-commerce analytics.
 
 <!-- TODO: find such a dataset -->
 
-### A First Taste: Can We Trust This?
+### A motivating example
 
 Suppose you hand an LLM a small table:
 
@@ -62,9 +62,10 @@ result = df.groupby("country")["revenue"].sum().sort_values(ascending=False)
 
 > *"Germany is your most valuable market, generating the highest total revenue."*
 
-The code runs without error, and the arithmetic is correct — Germany really does sum to the highest `revenue`. But look again at the `is_return` column: two of Germany's three orders were returned. Once you filter those out first (`df[~df["is_return"]]`), France actually leads. The code wasn't buggy, it just silently encoded an assumption nobody stated — that returned revenue should still count. And the verbal answer added confident, causal-sounding language ("most valuable market") that the numbers don't really support.
+The code runs without error, and the arithmetic is correct — Germany really does sum to the highest `revenue`. Or does it? What does ``is_return`` mean, anyway?
 
-This is the central tension of this session: **how far can we trust an LLM that talks to our data?** Where are the risks — hallucinated numbers, subtly wrong code, unsafe generated code, overconfident prose? We'll come back to this exact example once we introduce claim verification later in the session.
+Today we explore LLM-based data analysis by implementing an pipeline mirroring the scientific method. 
+
 
 ## Key Concepts
 
@@ -124,6 +125,7 @@ An **insight** is a *short textual finding* derived from the data.
 
 - It should be concise (e.g. no more than 2–3 sentences).
 - It often synthesizes multiple low-level questions / analyses.
+- It includes an interpretation. 
 
 **Example:**
 
@@ -314,8 +316,8 @@ Input:
 
 Output:
 
-- a list of high-level hypotheses, and,
-- for each hypothesis, a list of low-level questions.
+- a high-level hypotheses, and,
+- for this hypothesis, a list of low-level questions.
 
 The design of prompts is important:
 
@@ -360,14 +362,13 @@ The design of prompts is important:
 
 1. Find an interesting dataset (e.g. from [the world bank](https://data.worldbank.org/), [Kaggle](https://www.kaggle.com/datasets), or the [Hugging Face Hub](https://huggingface.co/datasets)) and load it. You can, of course, also use the fictitious e-commerce dataset from the example, but it is more fun with real data.
 <!-- TODO: get the data set -->
-2. Implement the hypothesis generator function.
+2. Implement the hypothesis generator. You can implement it as a plain function or use ADK agents for this and the following tasks. 
 3. Test the output. Does it generate proper hypotheses?
 
 :::
 
 In practice, you don't always need an LLM to come up with the hypothesis or question in the first place — a stakeholder or your boss might simply hand you one directly. In that case, Task A above can be skipped, and the user-supplied question feeds straight into the low-level question generator below.
 
-*(Optional)* Instead of a plain function, both tasks here translate directly into ADK agents (see @sec-adk-intro) — one agent proposing hypotheses, one breaking them down into questions.
 
 ### Task B: Breaking Hypotheses into Low-Level Questions
 
@@ -399,7 +400,7 @@ In practice, you don't always need an LLM to come up with the hypothesis or ques
 
 ## 📝 Task B: Low-Level Question Generator
 
-1. Implement a function ``generate_low_level_questions`` similar to the example above.
+1. Implement the ``generate_low_level_questions`` function or agent similar to the example above.
 2. Inspect the generated questions:
     - Are they answerable with the available columns?
     - Do they match the high-level question?
@@ -483,7 +484,7 @@ This is still not bullet-proof, but much safer than unconstrained `exec`.
 * Let an LLM-as-a-judge check whether the code is safe before execution.
 * Use sandboxing (separate process / container (docker env)) with resource limits.
 
-Setting up real sandboxing — a separate process or container with no network access and resource limits — is more infrastructure than fits into a short `exec()`-based demo. If you want the real thing rather than the restricted-`exec()` approach shown here, ADK ships a `code_executors` module built for exactly this (see @sec-adk-intro): it ranges from `UnsafeLocalCodeExecutor` (no sandbox at all — same risk as above) up to `ContainerCodeExecutor` / `GkeCodeExecutor` (Docker / gVisor) and a managed sandbox on Vertex AI Agent Engine.
+Setting up real sandboxing — a separate process or container with no network access and resource limits — is more infrastructure than fits into a short `exec()`-based demo. If you want the real thing rather than the restricted-`exec()` approach shown here, ADK ships a `code_executors` module built for exactly this: it ranges from `UnsafeLocalCodeExecutor` (no sandbox at all — same risk as above) up to `ContainerCodeExecutor` / `GkeCodeExecutor` (Docker / gVisor) and a managed sandbox on Vertex AI Agent Engine.
 
 Each approach trades off safety, flexibility and implementation complexity. The safest option, of course, is to ask an expert. (On the other hand, the expert will almost certainly just say __"NO"__.)
 
@@ -537,7 +538,7 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
 ## 📝 Task: Query Agent Prototype
 
 1. Load your dataset into a DataFrame `df`. Here, you will want an actual dataset.
-2. Implement functions:
+2. Implement the following functions or agents:
    * `generate_pandas_code(question, columns)`
    * `safe_execute(code, df)`
    * `run_query_agent(question, df)`
@@ -635,6 +636,9 @@ User message:
 
 ## 📝 Task: From Low-Level Answers to Insights
 
+Try turning fragmented analysis results into structured insights and claims.
+
+**Reminder:** as noted at the start of this section, this step is hard for current models — don't be too frustrated if it doesn't work reliably with small open-source models.
 
 1. Use your query agent (or hand-written pandas code) to generate answers to at least 2–3 low-level questions.
 2. Build a dictionary `answers = {"Q1": "...", "Q2": "...", ...}`.
@@ -643,10 +647,6 @@ User message:
    * Are the insights short and understandable?
    * Are the claims atomic and clearly grounded in the answers?
 5. (Optional) Manually label each claim as correct/incorrect/uncertain based on the data.
-
-**Goal:** Practice turning fragmented analysis results into structured insights and claims.
-
-**Reminder:** as noted at the start of this section, this step is hard for current models — don't be too frustrated if it doesn't work reliably with small open-source models.
 6. Upload your notebook to Moodle.
 
 :::
@@ -675,7 +675,7 @@ This is a form of LLM-as-a-judge applied to data analysis.
 
 1. Take 3–4 claims generated by your summarizer.
 2. Collect the corresponding low-level answers as evidence.
-3. Design a prompt (or implement a function) similar to verify_claims above.
+3. Design a prompt (or implement a function) to verify those claims.
 4. Run the verifier and inspect the labels and explanations.
 5. Reflect:
     - Does the verifier correctly identify clearly true/false claims?
