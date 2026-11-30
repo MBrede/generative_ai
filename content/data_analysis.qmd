@@ -1,6 +1,7 @@
 ---
-toc-title: '![](){width=240px}<br> <h3>Data analysis</h3>'
+toc-title: '![](){width=240px}<br> <h3>LLM-based Data Analysis</h3>'
 ---
+<!-- i need an image, a robot doing (data) science -->
 
 # LLM-based Data Analysis
 
@@ -17,7 +18,7 @@ By now you have seen:
 - agent systems and LLM pipelines,
 - LLM-as-a-judge style evaluation.
 
-Today we zoom in on the **“data analysis”** capability that your final project should support:
+Today we zoom in on the **“data analysis”** capability that may be part of your final project:
 
 > A system that can *talk to a dataset* and decide which analysis steps to perform, then execute them and turn the results into human-readable insights.
 
@@ -34,20 +35,53 @@ We will:
 Throughout, we use a **running example** from e-commerce analytics.
 
 <!-- TODO: find such a dataset -->
-<!-- TODO: Demo: LLM erhält kleine Tabelle + Frage („Which countries generate the highest revenue?“) → generiert sowohl pandas-Code als auch verbale Antwort.
 
-Problematisierung: „Wie weit darf man dem trauen? Wo sind Risiken?“ (Stichworte: Halluzinationen, falscher Code, Sicherheitsrisiken). -->
+### A motivating example
+
+Suppose you hand an LLM a small table:
+
+| order_id | country | revenue | is_return |
+|---|---|---|---|
+| 1001 | Germany | 120 | False |
+| 1002 | France  | 95  | False |
+| 1003 | Germany | 60  | True  |
+| 1004 | France  | 40  | False |
+| 1005 | Germany | 310 | True  |
+
+and ask:
+
+> *"Which country generates the most revenue?"*
+
+The model happily produces code:
+
+```python
+result = df.groupby("country")["revenue"].sum().sort_values(ascending=False)
+```
+
+...and a verbal answer:
+
+> *"Germany is your most valuable market, generating the highest total revenue."*
+
+The code runs without error, and the arithmetic is correct — Germany really does sum to the highest `revenue`. Or does it? What does ``is_return`` mean, anyway?
+
+Today we explore LLM-based data analysis by implementing an pipeline mirroring the scientific method. 
 
 
 ## Key Concepts
 
-In LLM-based data analysis we need clear language to talk about what the system is doing. We will use the following terms (adapted from [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]):
+In order to talk precisely about what an LLM-based data analysis system is doing, we first need to clarify a few terms. We will use the following terms (adapted from [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]):
 
 ### Hypothesis
 
 ::: {.callout-note}
 ## ℹ️ Info 
 A __hypothesis__ is a testable prediction or proposed explanation for a phenomenon, based on limited evidence that serves as a starting point for further investigation. It typically takes the form of an "if-then" statement that can be supported or refuted through experimentation and observation. A good scientific hypothesis must be __falsifiable__ — meaning there must be a possible way to prove it wrong through empirical evidence.
+
+For example, consider ice cream sales and shark attacks:
+
+- __Hypothesis__: *"Higher ice cream sales are associated with more shark attacks."* — testable, relates two variables, falsifiable.
+- __Not a hypothesis__ (it's a question, not a statement): *"Is there a relationship between ice cream sales and shark attacks?"*
+- __Not a hypothesis__ (not falsifiable): *"Shark attacks are nature's way of punishing careless summer tourists."*
 :::
 
 A **hypothesis** is a testable, domain-specific assumption about the data.
@@ -91,6 +125,7 @@ An **insight** is a *short textual finding* derived from the data.
 
 - It should be concise (e.g. no more than 2–3 sentences).
 - It often synthesizes multiple low-level questions / analyses.
+- It includes an interpretation. 
 
 **Example:**
 
@@ -147,7 +182,7 @@ Insightfulness depends on:
 - the *domain*,
 - and the *context* of use.
 
-<!-- In research and practice, people often think of insightfulness as a combination of these underlying factors. -->
+In research and practice, people often think of insightfulness as a combination of these underlying factors. 
 
 These metrics cannot be explicitly calculated given only the dataset as input and must be estimated by the user [@perezLLMBasedApproachInsight2025]. 
 
@@ -189,24 +224,14 @@ We will now see how these ideas shape a concrete pipeline architecture.
 
 ## Pipeline Architecture
 
-We will use a 4-component architecture:
+We will use a 3-component architecture with an optional 4th step:
 
 1. **Hypothesis generator**
 2. **Query agent**
 3. **Summarizer**
 4. **Optional verifier**
 
-```{mermaid}
-flowchart LR
-    A[Data desription] --> B(Hypothesis Generator)
-    B --> C[Low-level questions]
-    C --> D(Query Agent)
-    D --> E["`Intermediate answers
-    (tables, stats, text)`"]
-    E --> F(Summarizer)
-    F --> G[Insight]
-
-```
+![LLM-based data analysis pipeline, adapted from [@perezLLMBasedApproachInsight2025]](../imgs/data_analysis_approach_perez_2025.png)
 
 Data flow (intuitively):
 
@@ -215,7 +240,7 @@ Data flow (intuitively):
 - The summarizer aggregates low-level answers into human-readable insights and explicit claims.
 - The optional verifier (not shown) checks these claims for correctness and flags issues.
 
-<!-- In your final project, some of these components might already exist (e.g. you may already have an agent with tools). Today we focus on the data analysis side. -->
+In your final project, some of these components might already exist (e.g. you may already have an agent with tools). Today we focus on the data analysis side.
 
 ### Running Example (Use Case)
 
@@ -281,11 +306,6 @@ As shown above, the hypothesis generator has two tasks.
 1. Produce a hypothesis or a  high-level question regarding the data set. 
 2. Break down the hypothesis or high-level question into several low-level questions. 
 
-<!-- We introduced a hypothesis generator in the last session. Today, we will expand it to additionally break a hypothesis down into smaller questions. The hypothesis generator is responsible for:
-
-- turning a high-level task or dataset description into
-    - high-level, domain-relevant hypotheses and/or
-    - concrete low-level questions that the query agent can answer. -->
 
 ### Concept
 
@@ -296,15 +316,15 @@ Input:
 
 Output:
 
-- a list of high-level hypotheses, and,
-- for each hypothesis, a list of low-level questions.
+- a high-level hypotheses, and,
+- for this hypothesis, a list of low-level questions.
 
 The design of prompts is important:
 
 - If you keep the dataset description too detailed, the model might stay “shallow”.
 - If you keep it too vague, questions may not be answerable from the data.
 
-### Example prompts
+### Task A: Generating Hypotheses
 
 :::{#high-level .callout-tip collapse="true" appearance="minimal"}
 ### High-level hypothesis prompt
@@ -336,6 +356,22 @@ The design of prompts is important:
 
 :::
 
+::: {.callout-note}
+
+## 📝 Task A: Hypothesis Generator
+
+1. Find an interesting dataset (e.g. from [the world bank](https://data.worldbank.org/), [Kaggle](https://www.kaggle.com/datasets), or the [Hugging Face Hub](https://huggingface.co/datasets)) and load it. You can, of course, also use the fictitious e-commerce dataset from the example, but it is more fun with real data.
+<!-- TODO: get the data set -->
+2. Implement the hypothesis generator. You can implement it as a plain function or use ADK agents for this and the following tasks. 
+3. Test the output. Does it generate proper hypotheses?
+
+:::
+
+In practice, you don't always need an LLM to come up with the hypothesis or question in the first place — a stakeholder or your boss might simply hand you one directly. In that case, Task A above can be skipped, and the user-supplied question feeds straight into the low-level question generator below.
+
+
+### Task B: Breaking Hypotheses into Low-Level Questions
+
 :::{#low-level .callout-tip collapse="true" appearance="minimal"}
 ### Low-level questions prompt
 
@@ -360,24 +396,15 @@ The design of prompts is important:
 
 :::
 
-
-
 ::: {.callout-note}
 
-## 📝 Task
+## 📝 Task B: Low-Level Question Generator
 
-Build a Hypothesis Generator. 
-
-1. Find an interesting dataset (e.g. fom [the world bank](https://data.worldbank.org/)) and load it. You can, of course, also use the fictitious e-commerce dataset from the example, but it is more fun with real data. 
-<!-- TODO: get the data set -->
-2. Implement the hypothesis generator function. 
-3. Test the output. Does it generate proper hypotheses?
-4. Implement a function ``generate_low_level_questions`` similar to the example above.
-5. Inspect the generated questions:
+1. Implement the ``generate_low_level_questions`` function or agent similar to the example above.
+2. Inspect the generated questions:
     - Are they answerable with the available columns?
     - Do they match the high-level question?
 
-**Goal**: Practice the distinction between high-level hypothesis and low-level questions and build a first pipeline component.
 :::
 
 ## Query Agent
@@ -395,6 +422,7 @@ For each low-level question:
 1. Generate pandas code using an LLM.
 2. Execute the code in a restricted environment.
 3. Extract a small, human-readable answer (e.g. `result.head()`).
+4. If the data genuinely doesn't support an answer, return *"this cannot be answered from the available data"* — this is a legitimate, correct result, not a failure of the agent.
 
 #### Step 1: Natural language → pandas code
 
@@ -456,6 +484,8 @@ This is still not bullet-proof, but much safer than unconstrained `exec`.
 * Let an LLM-as-a-judge check whether the code is safe before execution.
 * Use sandboxing (separate process / container (docker env)) with resource limits.
 
+Setting up real sandboxing — a separate process or container with no network access and resource limits — is more infrastructure than fits into a short `exec()`-based demo. If you want the real thing rather than the restricted-`exec()` approach shown here, ADK ships a `code_executors` module built for exactly this: it ranges from `UnsafeLocalCodeExecutor` (no sandbox at all — same risk as above) up to `ContainerCodeExecutor` / `GkeCodeExecutor` (Docker / gVisor) and a managed sandbox on Vertex AI Agent Engine.
+
 Each approach trades off safety, flexibility and implementation complexity. The safest option, of course, is to ask an expert. (On the other hand, the expert will almost certainly just say __"NO"__.)
 
 ### Example
@@ -508,7 +538,7 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
 ## 📝 Task: Query Agent Prototype
 
 1. Load your dataset into a DataFrame `df`. Here, you will want an actual dataset.
-2. Implement functions:
+2. Implement the following functions or agents:
    * `generate_pandas_code(question, columns)`
    * `safe_execute(code, df)`
    * `run_query_agent(question, df)`
@@ -529,19 +559,24 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
 
 ## Summarizer
 
-The summarizer turns multiple low-level answers into:
+**Note up front:** this is where state-of-the-art models struggle (at least in 2025) — see [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]. Don't be too frustrated if it doesn't work reliably with small open-source models; experiencing this limitation first-hand is part of the point.
 
-- more coherent, high-level insights and
+The summarizer's job is to actually answer the original hypothesis or question: it turns multiple low-level answers into:
+
+- a coherent, high-level insight and
 - explicitly structured claims.
 
 Input:
 
+- the original hypothesis or question,
 - a set of (low-level question, answer) pairs.
 
 Output:
 
-- 1–3 short insight texts,
+- typically 1 insight text (occasionally 2, if the question has distinct sub-aspects),
 - for each insight, a list of claims.
+
+If one or more low-level answers came back as "this cannot be answered from the available data," that fact should be carried into the insight itself — it may well be the insight.
 
 __Why structure matters__
 
@@ -564,15 +599,20 @@ System message:
 
 User message:
 
-    You are given answers to several low-level data questions:
+    You are given the original hypothesis or question:
+
+    {hypothesis_or_question}
+
+    and answers to several low-level data questions:
 
     {formatted_answers}
 
     Task:
 
-    1. Write 1–2 short insights (max 3 sentences each) that synthesize these answers.
+    1. Write 1 short insight (2 if the question has distinct sub-aspects; max 3 sentences each) that answers the original hypothesis or question.
     2. For each insight, extract 2–4 atomic factual claims.
     3. For each claim, reference the question IDs it is based on.
+    4. If an answer could not be derived from the data, say so explicitly in the insight rather than omitting it.
 
     Return the result as JSON with the following structure:
 
@@ -596,6 +636,9 @@ User message:
 
 ## 📝 Task: From Low-Level Answers to Insights
 
+Try turning fragmented analysis results into structured insights and claims.
+
+**Reminder:** as noted at the start of this section, this step is hard for current models — don't be too frustrated if it doesn't work reliably with small open-source models.
 
 1. Use your query agent (or hand-written pandas code) to generate answers to at least 2–3 low-level questions.
 2. Build a dictionary `answers = {"Q1": "...", "Q2": "...", ...}`.
@@ -604,10 +647,7 @@ User message:
    * Are the insights short and understandable?
    * Are the claims atomic and clearly grounded in the answers?
 5. (Optional) Manually label each claim as correct/incorrect/uncertain based on the data.
-
-**Goal:** Practice turning fragmented analysis results into structured insights and claims.
-
-**Note:** This is where state-of-the-art models struggle (at least in 2025), see [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]. Don't be too frustrated if it does not work with small open-source models. It is, however, good for educational purposes to experience the limits of LLMs. 
+6. Upload your notebook to Moodle.
 
 :::
 
@@ -635,7 +675,7 @@ This is a form of LLM-as-a-judge applied to data analysis.
 
 1. Take 3–4 claims generated by your summarizer.
 2. Collect the corresponding low-level answers as evidence.
-3. Design a prompt (or implement a function) similar to verify_claims above.
+3. Design a prompt (or implement a function) to verify those claims.
 4. Run the verifier and inspect the labels and explanations.
 5. Reflect:
     - Does the verifier correctly identify clearly true/false claims?
