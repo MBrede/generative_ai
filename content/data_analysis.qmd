@@ -221,6 +221,7 @@ By explicitly using **hypotheses, questions, insights, claims, correctness, insi
 
 We will now see how these ideas shape a concrete pipeline architecture.
 
+<!-- this is also exactly like i do my EDA. this really helps getting to know an unknown dataset. maybe as another motivation -->
 
 ## Pipeline Architecture
 
@@ -305,6 +306,7 @@ As shown above, the hypothesis generator has two tasks.
 
 1. Produce a hypothesis or a  high-level question regarding the data set. 
 2. Break down the hypothesis or high-level question into several low-level questions. 
+<!-- this second step could also be given to the query agent -->
 
 
 ### Concept
@@ -372,6 +374,8 @@ In practice, you don't always need an LLM to come up with the hypothesis or ques
 
 ### Task B: Breaking Hypotheses into Low-Level Questions
 
+<!-- maybe the hypothesis does not need breaking down -->
+
 :::{#low-level .callout-tip collapse="true" appearance="minimal"}
 ### Low-level questions prompt
 
@@ -425,7 +429,7 @@ For each low-level question:
 4. If the data genuinely doesn't support an answer, return *"this cannot be answered from the available data"* — this is a legitimate, correct result, not a failure of the agent.
 
 #### Step 1: Natural language → pandas code
-
+<!-- more or less trivial now. does it need its own step? or agent? -->
 Typical pattern:
 
 ```python
@@ -448,6 +452,7 @@ We want the LLM to:
 
 #### Step 2: Safe execution
 
+<!-- save execution should be a tool for the query agent (if using adk) -->
 The dangerous version would be:
 
 ```python
@@ -487,6 +492,7 @@ This is still not bullet-proof, but much safer than unconstrained `exec`.
 Setting up real sandboxing — a separate process or container with no network access and resource limits — is more infrastructure than fits into a short `exec()`-based demo. If you want the real thing rather than the restricted-`exec()` approach shown here, ADK ships a `code_executors` module built for exactly this: it ranges from `UnsafeLocalCodeExecutor` (no sandbox at all — same risk as above) up to `ContainerCodeExecutor` / `GkeCodeExecutor` (Docker / gVisor) and a managed sandbox on Vertex AI Agent Engine.
 
 Each approach trades off safety, flexibility and implementation complexity. The safest option, of course, is to ask an expert. (On the other hand, the expert will almost certainly just say __"NO"__.)
+<!-- what about a sandboxed python terminal via MCP? quick google showed promising candidates -->
 
 ### Example
 
@@ -542,6 +548,7 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
    * `generate_pandas_code(question, columns)`
    * `safe_execute(code, df)`
    * `run_query_agent(question, df)`
+   <!-- give the agent a reduced python terminal as a tool? or the save execution function. -->
 3. Test your query agent on at least three questions, for example:
    * "What is the total revenue per country?"
    * "What is the return rate per device_type?"
@@ -558,6 +565,7 @@ def safe_execute(code: str, df: pd.DataFrame) -> Any:
 
 
 ## Summarizer
+<!-- if you build the query agent as an actual agent, you kind of get this for free, actually. but a small model might struggle being an agent -->
 
 **Note up front:** this is where state-of-the-art models struggle (at least in 2025) — see [@perezLLMBasedApproachInsight2025] and [@baiInsightAgentsLLMBased2025]. Don't be too frustrated if it doesn't work reliably with small open-source models; experiencing this limitation first-hand is part of the point.
 
@@ -565,7 +573,7 @@ The summarizer's job is to actually answer the original hypothesis or question: 
 
 - a coherent, high-level insight and
 - explicitly structured claims.
-
+<!-- leave the claims first maybe. this goes into verifier territory. scope is already quite big -->
 Input:
 
 - the original hypothesis or question,
