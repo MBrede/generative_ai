@@ -9,16 +9,12 @@ toc-title: '![](../imgs/img_gen_pipeline.png){width=240px}<br> <h3>AI image gene
 
 - überleitung vom letzten mal
 - verknüpfung mit projekt
-- we need to run it in a pipeline
+- we need to run it in a pipeline (or tool for an agent)
 
  -->
 
 
 ## Basics of using Open Source AI image generation models
-
-<!-- - AUTOMATIC1111 -->
-<!-- TODO: comfyUI -->
-
 
 <!-- 
 motivation: use it easily and comfortably on local device comparable to ollama, lmstudio for LLMs. Tools for this include
@@ -26,6 +22,7 @@ motivation: use it easily and comfortably on local device comparable to ollama, 
 - automatic1111's open web ui (not maintained anymore)
 - comfy ui (sehr mächtig, low code)
 - huggingface, see last session
+- are there others?
 
 task: 
 
@@ -44,14 +41,15 @@ task: if using some ui (not on hugging face) try api mode
 One of the challenges of using image generation models is the required computational power and the fine-tuning effort needed to obtain high quality images. This can be a significant barrier for individuals or smaller organizations that may not have access to large computing resources. 
 It is, therefore, good to have access to pre-trained image generation models. Today, we want to focus on using image generation models locally and how to integrate them into pipelines. 
 
+<!-- see above, do not use automatics1111's tool anymore. -->
 For large language models, we used mainly LM Studio to run the models on our laptops. Image generation models, however, do not run in LM Studio as of 2025. Additionally, there is no real equivalent for image generation models. There is, however, a tool that makes running image generation models locally more convenient: [AUTOMATIC1111's Stable Diffusion web UI](https://github.com/AUTOMATIC1111/stable-diffusion-webui). 
  
- <!-- Let us use this tool to see how we can run an AI image generator on our laptops, using the open source model [SDXL Base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) from StabilityAI. This is a very short summary of the features of AUTOMATIC1111's web UI, which we will use in this article for running an AI image generator on our laptops:   -->
+
 
 ::: {.callout-note}
 
 ## 📝 Task 
-
+<!-- see above -->
 Let's have a look!
 
  - Install AUTOMATIC1111's Stable Diffusion web UI on your laptop using [these instructions](https://github.com/AUTOMATIC1111/stable-diffusion-webui#installation-and-running).
@@ -69,7 +67,7 @@ We are mostly interested in the `txt2img`  API endpoint, which allows us to gene
 ::: {.callout-note}
 
 ## 📝 Task 
-
+<!-- see above, use other tool, only api mode -->
 - Open [the documentation](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) of the API.
 - Run the web UI in API mode.
 - in a notebook, run an example call to the ``txt2img`` endpoint.
@@ -173,7 +171,7 @@ motivation: images are not always great!
 
 ways of doing it:
 
-- embedding based (semantic fit)
+- embedding based (semantic fit, this is what is shown below)
 - photo quality rating, see OpenCV, image quality assessment, BRISQUE (https://learnopencv.com/image-quality-assessment-brisque/)
 - https://github.com/chaofengc/IQA-PyTorch
 - other (factually correct?, most colorful, suitably grimdark, what makes sense for your project ),  look online for open source tools 
@@ -195,6 +193,7 @@ Let's have a look!
 - In your notebook, implement a function that displays text and image for manual inspection. 
 - Implement an automated similarity rater for text and images. You can use [CLIP](https://github.com/openai/CLIP) for that task. 
 - Think of another way to automate quality insurance on the generated images. 
+<!-- students should try more then just one way. -->
 
 :::
 
@@ -237,6 +236,8 @@ Let's finalize
 think about how to use it in your projects
 
  -->
+
+ <!-- session wrap up -->
 
 
 <!-- ## Further Readings -->
