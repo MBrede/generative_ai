@@ -1,18 +1,12 @@
 ---
-toc-title: '![](../imgs/img_gen_pipeline.png){width=240px}<br> <h3>AI image generation pipelines</h3>'
+toc-title: '![](../imgs/img_gen_pipeline.png){width=240px}<br> <h3>Multimodal pipelines</h3>'
 ---
 
-# AI image generation pipelines
+# Multimodal pipelines {#sec-multimodalPipelines}
 
-<!-- 
-## motivation
+## Motivation
 
-- überleitung vom letzten mal
-- verknüpfung mit projekt
-- we need to run it in a pipeline (or tool for an agent)
-
- -->
-
+<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 1, section 1 -->
 
 ## Basics of using Open Source AI image generation models
 
@@ -144,7 +138,7 @@ Let's get started!
 :::
 
 
-### Image generation
+## Image generation
 
 The next step is to to generate an image that fits the text. While we could just send the full text to the image generator and let it do its thing, a better approach is to generate a special prompt for the image generator. This prompt is then used to generate the image. 
 
@@ -161,7 +155,7 @@ The next step is to to generate an image that fits the text. While we could just
 :::
 
 
-### Quality assurance
+## Quality assurance
 
 <!-- 
 motivation: images are not always great!
@@ -198,9 +192,9 @@ Let's have a look!
 :::
 
 
-### Pipeline
+## Pipeline
 
-<!-- 
+<!--
 see thoughts above
  -->
 
@@ -230,16 +224,15 @@ Let's finalize
 :::
 
 
-<!-- 
-## project work
+## Apply to your project
 
-think about how to use it in your projects
-
- -->
+<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 1, section 7 -->
 
  <!-- session wrap up -->
 
 
-<!-- ## Further Readings -->
+## Further Reading
 
-<!-- ## References -->
+<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 4 -->
+
+## References

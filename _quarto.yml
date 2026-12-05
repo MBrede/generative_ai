@@ -40,7 +40,7 @@ book:
       chapters:
         - content/gans_and_augmentation.qmd
         - content/diff_models.qmd
-        - content/generation_in_agent_pipelines.qmd
+        - content/multimodal_pipelines.qmd
     # - part: "Other" # will do it like this for now to keep the script in chronological order. it naturally belongs to language models part
     #   chapters:
     #     - content/model_context_protocol.qmd
