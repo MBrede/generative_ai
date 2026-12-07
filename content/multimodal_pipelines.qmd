@@ -60,41 +60,16 @@ Now that your image generator runs as a service, you want to call it as a tool f
 
 
 
-## AI image generators in agent systems or pipelines
+## Pipeline architecture
 
-<!-- 
-thoughts: first full pipeline and then motivate singe steps? or step by step motivation?
+In your project, you likely already have a text-generation pipeline (@sec-orchestration). Now we want to add images to it: given some generic block of text, generate a fitting illustration. Simply sending that text straight to an image model (@sec-diffModels) rarely works well — image models are trained on short, specific prompts, not full paragraphs. So we need a pipeline that
 
-motivation: the project, include image gen in a agent system or pipeline. we want to generate illustrations for our text. so pipeline needs to work on generic text input, not specialized image prompts. pipeline:
-
-- generic text block, e.g. generated, the text from text gen pipeline or other
-- image prompt generation
-- image generation
-- quality assurance
-
-how would we do it?
-
-- example: just use some text and try to generate an image (either only gedankenexperiment, but better to try this, i.e. the corgi wikipedia header text or article summary)
-- example: generate an image prompt first. is it better? should be (can only handle short descriptions based on its training, also text is not normally good image prompt)
-
- -->
-
-In this section we want to explore the use of AI image generators as components in agent systems or LLM pipelines. An example for this might be a system that takes a few keywords, generates a text from it and then uses a language model to generate an image generation prompt based on this text. This prompt is used to generate an image. 
-The final image is then sent to some quality assurance system to check if the output matches the input (or at least makes sense).
-
-<!-- We covered agent systems extensively already. This time we want to focus on building a language model pipeline instead. In this section, we will: -->
-So, we want to build a pipeline that
-
-- generates or retrieves some text based on some input keywords.
+- generates or retrieves some text based on an input or topic.
 - uses this text as context for generating an image generation prompt.
 - generates an image from the prompt.
-- does some kind of quality assurance by comparing the original text embedding with the generated image embedding. 
+- does some kind of quality assurance to check that the generated image actually fits the text.
 
-Note, that comparing the embeddings of the generated image with the input text may not be the best way of judging image quality. 
-
-<!-- dont need this any more 
-Most agent frameworks we already introduced support building pipelines in addition to agents. See for example [this tutorial](https://docs.llamaindex.ai/en/stable/examples/pipeline/query_pipeline/) on how to implement query pipelines in llamaindex or [this documentation](https://docs.haystack.deepset.ai/docs/pipelines) for pipelines in haystack. To get a full understanding of the basic principles, it is most educational to implement a pipeline from scratch.  -->
-
+As a running example throughout this session, we generate an illustration for a Wikipedia article — e.g. the one on the [Pembroke Welsh Corgi](https://en.wikipedia.org/wiki/Pembroke_Welsh_Corgi), using its header or a shortened version of the article text. Feel free to use your own project's text-generation output instead.
 
 ### Text generation or retrieval
 
