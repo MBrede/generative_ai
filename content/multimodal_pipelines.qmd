@@ -119,37 +119,37 @@ Let's compare!
 
 ## Quality assurance
 
-<!-- 
-motivation: images are not always great!
+Images are not always great. We need some form of quality assurance — and, since we are building a pipeline, we want it automated. We could, of course, evaluate text and images manually (or, rather, by eyeballing it). This works well for small amounts of images. However, it is not scalable for larger amounts.
 
-- we need QA
-- we want it automated
+There are several ways of automating this:
 
-ways of doing it:
+- **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model and calculate the distance between them. In both cases, we need a predefined criterion, i.e. a fixed distance, that has to be reached to accept the image as good enough. Alternatively, we could generate several images and just chose the best matching one.
+- **LLM-as-a-judge.** Send image and text to a vision-capable LLM and ask it to judge the fit directly — the same pattern we already used for text (@sec-llmjudge), just with a multimodal model.
+- **Image quality scores.** The above only checks whether the image fits the text, not whether the image itself is any good. For that, no-reference image quality metrics like BRISQUE or NIQE estimate quality from the image alone, without needing a reference image or human ratings at generation time. Both are pretrained and ready to use, e.g. via the [IQA-PyTorch](https://github.com/chaofengc/IQA-PyTorch) package, which bundles many such metrics behind one interface.
 
-- embedding based (semantic fit, this is what is shown below)
-- photo quality rating, see OpenCV, image quality assessment, BRISQUE (https://learnopencv.com/image-quality-assessment-brisque/)
-- https://github.com/chaofengc/IQA-PyTorch
-- other (factually correct?, most colorful, suitably grimdark, what makes sense for your project ),  look online for open source tools 
-- AI based, see e.g. this project https://github.com/prasadabhishek/photo-quality-analyzer
-- a combination of the above
+::: {#tip-pyiqa .callout-tip collapse="true" appearance="minimal"}
 
- -->
+## 💡 Tip
+IQA-PyTorch metrics are pretrained and work out of the box — no setup beyond `pip install pyiqa`:
 
-Now that we have the image, we want to assure that it fits the text. There are several ways of doing this. We could, for instance, evaluate text and images manually (or, rather, by eyeballing it). This works well for small amounts of images. However, it is not scalable for larger amounts. 
+```python
+import pyiqa
 
-One way of automating the examination is to check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model. This description of the image can then be compared to the original text using embeddings and a suitable distance metric, e.g. cosine. Or we could embed both image and text using a multi-modal model and calculate the distance directly. In both cases, we need a predefined criterion, i.e. a fixed distance, that has to be reached to accept the image as good enough. Alternatively, we could generate several images and just chose the best matching one. 
+niqe = pyiqa.create_metric("niqe")
+score = niqe("generated_image.png")  # lower is better
+```
+:::
 
 ::: {.callout-note}
 
-## 📝 Task 
+## 📝 Task
 
 Let's have a look!
 
-- In your notebook, implement a function that displays text and image for manual inspection. 
-- Implement an automated similarity rater for text and images. You can use [CLIP](https://github.com/openai/CLIP) for that task. 
-- Think of another way to automate quality insurance on the generated images. 
-<!-- students should try more then just one way. -->
+- In ADK, implement at least one of the three QA methods above — feel free to try all three:
+    - Embedding-based: rate the semantic fit using [CLIP](https://github.com/openai/CLIP).
+    - LLM-as-a-judge: reuse your ADK model (e.g. `gemma3`, which already handles image input) to judge text/image fit directly.
+    - Image quality score: rate the image itself with a no-reference metric from IQA-PyTorch.
 
 :::
 
