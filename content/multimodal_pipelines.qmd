@@ -119,7 +119,7 @@ Let's compare!
 
 ## Quality assurance
 
-Images are not always great. We need some form of quality assurance — and, since we are building a pipeline, we want it automated. We could, of course, evaluate text and images manually (or, rather, by eyeballing it). This works well for small amounts of images. However, it is not scalable for larger amounts.
+As you may have noticed, AI-generated images are not always great. We need some form of quality assurance — and, since we are building a pipeline, we want it automated. We could, of course, evaluate text and images manually (or, rather, by eyeballing it). This works well for small amounts of images. However, it is not scalable for larger amounts.
 
 There are several ways of automating this:
 
