@@ -4,9 +4,11 @@ toc-title: '![](../imgs/img_gen_pipeline.png){width=240px}<br> <h3>Multimodal pi
 
 # Multimodal pipelines {#sec-multimodalPipelines}
 
-## Motivation
+<!-- ## Motivation -->
 
-<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 1, section 1 -->
+Last session (@sec-diffModels) we looked at how AI image generation models work and how to call them directly — DALL-E, CLIP, diffusion models, and multimodal architectures like Unidiffuser and Llama 3.2. That gave us a model in isolation: send a prompt, get an image back.
+
+For your project, you are building an agent or an LLM pipeline — the kind of system we built in @sec-agents and @sec-orchestration. Image generation is rarely the whole point of such a system; it's one step inside a larger context. Today, we add exactly that step: we take the image model from last session, turn it into one component of a larger pipeline.
 
 ## Basics of using Open Source AI image generation models
 
