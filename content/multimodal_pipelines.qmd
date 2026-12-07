@@ -123,7 +123,7 @@ Images are not always great. We need some form of quality assurance — and, sin
 
 There are several ways of automating this:
 
-- **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model and calculate the distance between them. In both cases, we need a predefined criterion, i.e. a fixed distance, that has to be reached to accept the image as good enough. Alternatively, we could generate several images and just chose the best matching one.
+- **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model and calculate the distance between them. A higher score means higher semantic similarity between image and text. 
 - **LLM-as-a-judge.** Send image and text to a vision-capable LLM and ask it to judge the fit directly — the same pattern we already used for text (@sec-llmjudge), just with a multimodal model.
 - **Image quality scores.** The above only checks whether the image fits the text, not whether the image itself is any good. For that, no-reference image quality metrics like BRISQUE or NIQE estimate quality from the image alone, without needing a reference image or human ratings at generation time. Both are pretrained and ready to use, e.g. via the [IQA-PyTorch](https://github.com/chaofengc/IQA-PyTorch) package, which bundles many such metrics behind one interface.
 
@@ -156,32 +156,37 @@ Let's have a look!
 
 ## Pipeline
 
-<!--
-see thoughts above
- -->
+If you followed along, you now have all the pieces: text generation or retrieval, image prompt generation, image generation, and quality assurance. The one thing still missing is an acceptance criterion — when is a generated image good enough? Two simple strategies:
 
-Finally, we can wrap everything in a pipeline. The pseudocode below shows the general principle. This is shown here for generating a number of images and picking the best matching one, but it can easily be converted to generate images until a predefined criterion is matched. 
+- Generate a fixed number of images and pick the best one.
+- Generate until a predefined criterion (e.g. a score threshold) is met.
+
+Both leave open questions: what threshold is "good enough," and how do you pick a winner if you used more than one QA score at once (do they even agree)? There is no single right answer here — it depends on your project and the metrics you picked. We leave these open rather than prescribe one.
+
+The pseudocode below shows the general principle for the first strategy, generating a number of images and picking the best matching one; it can easily be converted to the second, generating images until a predefined criterion is matched instead.
 
     ## pseudocode
     def image_gen_pipeline(user_input):
         get_text(user_input) -> text
         generate_image_prompt(text) -> image_prompt
-        for i in range 5:
+        images, rate_values = [], []
+        for i in range(5):
             generate_image(image_prompt) -> image
             rate_image(image) -> rate_value
+            images.append(image), rate_values.append(rate_value)
         find_best_rated_image(images, rate_values) -> best_image
         return best_image
 
 
 ::: {.callout-note}
 
-## 📝 Task 
+## 📝 Task
 
 Let's finalize
 
-- In your notebook, implement the pipeline outlined above. 
+- In ADK, implement the pipeline outlined above, wiring together the steps from the previous sections.
 - Make a few test runs.
-- Upload your notebook to Moodle. 
+- Upload your code to Moodle.
 
 :::
 
