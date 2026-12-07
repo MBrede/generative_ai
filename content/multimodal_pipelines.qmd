@@ -191,11 +191,22 @@ Let's finalize
 :::
 
 
-## Apply to your project
+Today we turned the image model from last session into one component of a pipeline: a hosted service, called from ADK to generate a prompt, generate an image, and check the result — with the acceptance criterion left as your own design choice.
 
-<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 1, section 7 -->
+## Project work
 
- <!-- session wrap up -->
+Time to work on your projects!
+
+::: {.callout-note}
+## 🧠 Reflection – Applying This to Your Project
+
+Go in your project teams. Discuss:
+
+1. Where does image generation fit in your project — a standalone feature, or a step inside a bigger pipeline?
+2. Where does the input text for it come from — generation, retrieval, or your own text-gen pipeline?
+3. Which QA method(s) make sense for your project, and what acceptance criterion fits it?
+
+:::
 
 
 ## Further Reading
