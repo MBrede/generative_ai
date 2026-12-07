@@ -123,9 +123,9 @@ Images are not always great. We need some form of quality assurance — and, sin
 
 There are several ways of automating this:
 
-- **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model and calculate the distance between them. A higher score means higher semantic similarity between image and text. 
-- **LLM-as-a-judge.** Send image and text to a vision-capable LLM and ask it to judge the fit directly — the same pattern we already used for text (@sec-llmjudge), just with a multimodal model.
-- **Image quality scores.** The above only checks whether the image fits the text, not whether the image itself is any good. For that, no-reference image quality metrics like BRISQUE or NIQE estimate quality from the image alone, without needing a reference image or human ratings at generation time. Both are pretrained and ready to use, e.g. via the [IQA-PyTorch](https://github.com/chaofengc/IQA-PyTorch) package, which bundles many such metrics behind one interface.
+- **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model (e.g. CLIP [@radfordLearningTransferableVisual2021]) and calculate the distance between them. A higher score means higher semantic similarity between image and text.
+- **LLM-as-a-judge.** Send image and text to a vision-capable LLM and ask it to judge the fit directly — the same pattern we already used for text (@sec-llmjudge) [@zheng2023judging], just with a multimodal model.
+- **Image quality scores.** The above only checks whether the image fits the text, not whether the image itself is any good. For that, no-reference image quality metrics like BRISQUE [@mittal2012brisque] or NIQE [@mittal2013niqe] estimate quality from the image alone, without needing a reference image or human ratings at generation time. Both are pretrained and ready to use, e.g. via the [IQA-PyTorch](https://github.com/chaofengc/IQA-PyTorch) package, which bundles many such metrics behind one interface.
 
 ::: {#tip-pyiqa .callout-tip collapse="true" appearance="minimal"}
 
@@ -211,6 +211,6 @@ Go in your project teams. Discuss:
 
 ## Further Reading
 
-<!-- TODO: content pending, see notes/multimodal_pipelines_improvements.md item 4 -->
+- We only motivated *that* a dedicated image prompt helps, not *how* to write a good one — the Hugging Face Diffusers [prompt techniques guide](https://huggingface.co/docs/diffusers/using-diffusers/weighted_prompts) covers prompt weighting and other concrete techniques for the same `diffusers` library we already use.
 
 ## References
