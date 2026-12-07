@@ -10,67 +10,53 @@ Last session (@sec-diffModels) we looked at how AI image generation models work 
 
 For your project, you are building an agent or an LLM pipeline — the kind of system we built in @sec-agents and @sec-orchestration. Image generation is rarely the whole point of such a system; it's one step inside a larger context. Today, we add exactly that step: we take the image model from last session, turn it into one component of a larger pipeline.
 
-## Basics of using Open Source AI image generation models
+## Using image generation models
 
-<!-- 
-motivation: use it easily and comfortably on local device comparable to ollama, lmstudio for LLMs. Tools for this include
+Last session (@sec-diffModels) you learned how to call a diffusion model directly, e.g. via the `diffusers` library. For your project — or any productive system — a one-off call in a notebook is not enough: you need a running service with an API endpoint, the same way LM Studio or Ollama serve LLMs locally. There is no exact equivalent for image models, but a few options get you there:
 
-- automatic1111's open web ui (not maintained anymore)
-- comfy ui (sehr mächtig, low code)
-- huggingface, see last session
-- are there others?
+a. Wrap the model call in a plain Python function and expose it as a tool call directly — no separate service at all.
+b. Wrap it yourself in a minimal API server, e.g. with FastAPI.
+c. Use an existing local server with an OpenAI-compatible endpoint, e.g. [LocalAI](https://localai.io/).
+d. Use an existing MCP server for local image generation, e.g. [DiffuGen](https://github.com/CLOUDWERX-DEV/diffugen), and plug it into ADK directly — ADK speaks MCP natively (@sec-adk-intro).
 
-task: 
+These are just a starting point; a quick web search will turn up more options and newer tools. Pick whichever fits your project.
 
-- try one or more of these tools
-- try generation parameters (maybe with more input from lecturer? mention them before in main text. or make this a second task. )
-- try loading another img gen model
+::: {#tip-fastapiImgGen .callout-tip collapse="true" appearance="minimal"}
 
+## 💡 Tip
+Option b is the most instructive: a few lines of FastAPI turn your `diffusers` call into an endpoint you can call like any other API.
 
-We want API mode, explain API mode, basically call from python
+```python
+from fastapi import FastAPI
+app = FastAPI()
 
-task: if using some ui (not on hugging face) try api mode
-
- -->
-
-
-One of the challenges of using image generation models is the required computational power and the fine-tuning effort needed to obtain high quality images. This can be a significant barrier for individuals or smaller organizations that may not have access to large computing resources. 
-It is, therefore, good to have access to pre-trained image generation models. Today, we want to focus on using image generation models locally and how to integrate them into pipelines. 
-
-<!-- see above, do not use automatics1111's tool anymore. -->
-For large language models, we used mainly LM Studio to run the models on our laptops. Image generation models, however, do not run in LM Studio as of 2025. Additionally, there is no real equivalent for image generation models. There is, however, a tool that makes running image generation models locally more convenient: [AUTOMATIC1111's Stable Diffusion web UI](https://github.com/AUTOMATIC1111/stable-diffusion-webui). 
- 
-
+@app.post("/generate")
+def generate(prompt: str):
+    image = pipe(prompt).images[0]  # your diffusers pipeline from last session
+    ...  # encode and return the image
+```
+:::
 
 ::: {.callout-note}
 
-## 📝 Task 
-<!-- see above -->
+## 📝 Task
 Let's have a look!
 
- - Install AUTOMATIC1111's Stable Diffusion web UI on your laptop using [these instructions](https://github.com/AUTOMATIC1111/stable-diffusion-webui#installation-and-running).
-- Start the server, open the webUI.
-- Start generating images.🎉
-- Change some of the settings and see what happens.
-- What does the ``Sampling steps`` parameter do?
-- Also check out the ``img2img`` function.
+- Pick one of the options above and try it out.
+- Call your service from a notebook and generate an image.
 
 :::
 
-This tool surely does make image generation more convenient. Most of the time, however, we do not want to deal with a web UI, but with an API endpoint. Fortunately, A1111's webUI also has an API mode, which is quite easy to use and supports all features of the web UI (and some more).
-We are mostly interested in the `txt2img`  API endpoint, which allows us to generate images from a text prompt. Let's have a look at how this works:
+Now that your image generator runs as a service, you want to call it as a tool from within ADK — and see the result. ADK does not return generated images in the chat text; instead, a tool saves the image as an [artifact](https://google.github.io/adk-docs/artifacts/) (a `google.genai.types.Part` with the image bytes), and ADK displays saved artifacts in its web UI.
 
 ::: {.callout-note}
 
-## 📝 Task 
-<!-- see above, use other tool, only api mode -->
-- Open [the documentation](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) of the API.
-- Run the web UI in API mode.
-- in a notebook, run an example call to the ``txt2img`` endpoint.
+## 📝 Task
+- Wrap a call to your service from the previous task as an ADK tool.
+- Inside the tool, save the generated image as an artifact via `tool_context.save_artifact()`.
+- Call the tool from ADK and check that the image shows up correctly.
 
 :::
-
-We now know how to easily generate images using a local model. The next steps would be to try different models, and to add Lora (or other) adapters to them. 
 
 
 
