@@ -71,49 +71,48 @@ In your project, you likely already have a text-generation pipeline (@sec-orches
 
 As a running example throughout this session, we generate an illustration for a Wikipedia article — e.g. the one on the [Pembroke Welsh Corgi](https://en.wikipedia.org/wiki/Pembroke_Welsh_Corgi), using its header or a shortened version of the article text. Feel free to use your own project's text-generation output instead.
 
-### Text generation or retrieval
+## Image prompt generation
 
-<!-- 
-motivate this better: in your project, you have this text gen pipeline. now you want to generate images that fit this portion of your text. it should generate an image illustrating this paragraph... 
+As mentioned above, arbitrary text — e.g. a Wikipedia article header — is not a good image generation prompt: image models are trained on short, specific descriptions, not full paragraphs. So before generating the image, we add a step that turns the text into a fitting prompt.
 
-so, the starting point is some generic text, not an actual img gen prompt or image caption. 
-
-task: use your text gen pipeline, or some substitute, a short news article, a paragraph from a book, ...
-
- -->
-
-The pipeline we are about to build starts with some input given by the user. In previous chapters we covered several ways of doing this. You could:
+First, we need some text to start from. In previous chapters we covered several ways of doing this. You could:
 
 - use a local LLM to generate the text for you.
-- use a retrieval function from a vector store or other text database (e.g. wikipedia API).
+- use a retrieval function from a vector store or other text database (e.g. the Wikipedia API).
 - combine both approaches in a RAG system.
 
+For the running example, we stick to retrieving the [Pembroke Welsh Corgi](https://en.wikipedia.org/wiki/Pembroke_Welsh_Corgi) Wikipedia article — but as always, feel free to use your own project's text instead.
 
-::: {.callout-note}
+::: {#tip-wikipediaApiAdk .callout-tip collapse="true" appearance="minimal"}
 
-## 📝 Task 
+## 💡 Tip
+Wrap the Wikipedia API call as an ADK tool, so your pipeline can call it directly:
 
-Let's get started!
+```python
+import wikipedia
 
-- Open a notebook and implement a simple text generation or retrieval function.
-- Get some text from an input. 
+def get_wikipedia_summary(topic: str) -> str:
+    """Retrieve the summary of a Wikipedia article for a given topic."""
+    return wikipedia.summary(topic)
+```
 
+```python
+get_wikipedia_summary("Pembroke_Welsh_Corgi")
+```
+
+> **Response:** "The Pembroke Welsh Corgi (; Welsh for \"dwarf dog\") is a cattle herding dog breed that originated in Pembrokeshire, Wales. The name Corgi is of Welsh origin, and is a compound of the words cor and ci (mutated to gi), meaning \"dwarf\" and \"dog\", respectively. It is one of two breeds known as a Welsh Corgi, the other being the Cardigan Welsh Corgi. Pembroke Welsh Corgis are descended from the Spitz family of dog. \nPembroke Welsh Corgis are famous as the preferred breed of Queen Elizabeth II, who owned more than 30 Royal corgis during her reign. Although these dogs have been favoured by British royalty for more than seventy years, among the British public they have recently fallen into decline in terms of popularity and demand. However, they remain very popular in the United States. Cities such as New York, Boston, Los Angeles, and San Francisco hold annual \"Corgi Meetups\" in which hundreds of dogs and their owners congregate to spend the day.\nThe Pembroke Welsh Corgi has been ranked 11th in Stanley Coren's The Intelligence of Dogs, which states that the breed is considered an excellent working dog. Pembroke Welsh Corgis were ranked 11th most popular breed of dog in 2020 according to the American Kennel Club."
 :::
 
-
-## Image generation
-
-The next step is to to generate an image that fits the text. While we could just send the full text to the image generator and let it do its thing, a better approach is to generate a special prompt for the image generator. This prompt is then used to generate the image. 
-
 ::: {.callout-note}
 
-## 📝 Task 
+## 📝 Task
 
+Let's compare!
 
-- In your notebook, implement a call to an LLM that generates an image generation prompt from your text. 
-- Also implement a call to an image generator. 
-- Connect to an LLM (if not already done so) and to an image generation model. 
-- Generate an image for your text. 
+- Retrieve or generate some text from within ADK — use your own project's pipeline, or the corgi Wikipedia example.
+- First, send this text directly to your image generator from the previous section. What do you get?
+- Now add a step that translates the text into an image prompt first, and generate the image from that prompt instead.
+- Compare the two results.
 
 :::
 
