@@ -4,7 +4,7 @@ resources:
 toc-title: '![](../imgs/rag.png){width=240px}<br> <h3>Embedding-based LLM-systems</h3>'
 ---
 
-# Embedding-based LLM-systems
+# Embedding-based LLM-systems {#sec-embeddings}
 
 All tool-calling LLMs we discussed until here (see @sec-functioncalling) are using tools that allow them to use their generated inputs in some way.
 In most of the tasks we want to utilize LLMs for, we do not only want to generate text but to also inform the generation based on some kind of existing knowledge base.

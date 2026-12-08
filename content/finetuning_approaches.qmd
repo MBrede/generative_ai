@@ -1,15 +1,10 @@
 ---
+resources:
+  - ../data/gepa_runs.json
 toc-title: '![](../imgs/finetuning.png){width=240px}<br> <h3>Finetuning Approaches</h3>'
 ---
 
-```{r}
-#| include: false
-set.seed(42)
-source('../_src/matrix_illustration.R')
-
-```
-
-# Finetuning Approaches
+# Finetuning Approaches {#sec-finetuning}
 
 *Finetuning* in terms of generative models means the general concept taking a pre-trained, "foundational" model and updating its parameters using new data.
 This data is usually much smaller than the data used to train the original model.
@@ -19,7 +14,7 @@ These models are based on plain MLM-trained language models, that are then train
 The result of this specific example of finetuning was a model that, instead of just completing a text, answered in the format present in the finetuning data.
 
 Though the central concept of finetuning is always the same, i.e., updating the parameters of a pre-trained model using new data, there are many different ways to do this.
-The following sections will give an overview of some of the most common approaches.
+This chapter follows the path a practitioner would take today: we start with the question of *which* parameters to update (full finetuning vs. parameter-efficient methods), then ask whether we have to touch the weights at all or whether optimizing the prompt gets us there as well, and finally look at *which training signal* to use beyond plain supervised examples (preferences and rewards).
 
 ## Full Finetuning
 
@@ -28,7 +23,7 @@ This means that all weights of the model are updated during training using regul
 The main advantage of this approach is that it is very simple and easy to implement. Complete (few-shot) fine-tuning has also shown to perform better in the domain of finetuning and in Out-of-domain tasks when compared to Few-Shot-Prompt-approaches [@mosbachFewshotFinetuningVs2023].
 However, it also has some disadvantages.
 
-Firstly, it can be computationally expensive as it requires training all parameters of the model. 
+Firstly, it can be computationally expensive as it requires training all parameters of the model. Besides the weights themselves, the optimizer has to keep gradients and its own state (two additional values per parameter for Adam) in memory, which multiplies the memory needed for training compared to inference.
 
 Secondly, it can lead to catastrophic forgetting, i.e., the model forgets what it has learned during pre-training when adapting to new data [@luoEmpiricalStudyCatastrophic2024].
 
@@ -37,107 +32,38 @@ Secondly, it can lead to catastrophic forgetting, i.e., the model forgets what i
 Another approach to finetuning is to not update all a models parameters but to (partially) freeze them and only update a small subset of the parameters or to train an adaptor module that can be added to the model.
 This approach is called parameter-efficient fine-tuning (PEFT).
 The main advantage of PEFT is that it is much more computationally efficient than full finetuning as it only requires updating a small subset of the parameters.
-We will look at three different approaches to PEFT:
+We will look at two families of PEFT:
 
-<!-- 1. Prompt-based Finetuning (Prefix-tuning, Prompt tuning and Multitask Prompt Tuning) -->
+1. Prompt tuning, which learns additional *inputs* to a frozen model
+2. Adapter-based finetuning (Low-Rank Adaptation and its relatives), which learns small *updates to the weights* of a frozen model
 
-1. Prompt-based Finetuning (Prefix-tuning and Prompt tuning)
+### Prompt tuning (soft prompts) {#sec-prefix}
 
-    * Bonus: TextGrad
-
-2. Adapter-based finetuning (Low-Rank Adaptation and its relatives)
-
-3. (IA)³ (Infused Adapter by Inhibiting and Amplifying Inner Activations)
-
-### Prompt-based Finetuning
-
-Prompt-based finetuning is a family of methods that use so called "soft-prompts" to guide a models generation. The general concept is pretty close to prompting as we discussed it in @sec-prompting. The main difference is that instead of engineering a prompt constructed from discrete tokens that results in opportune results, we let standard optimization procedures find a continuos embedding-vector in a pre-trained LMs embedding-space.
-Prefix-Tuning, Prompt Tuning and P-tuning are three different approaches to prompt-based finetuning - all utilizing some implementation of this soft-prompt concept.
-
-#### Prefix tuning {#sec-prefix}
-
-Prefix-Tuning [@liPrefixTuningOptimizingContinuous2021] is a method of adapting a language model to a specific down-stream task by adding a continuous prefix vector to the input embeddings. This is done by learning a continuos matrix with a set amount of columns (i.e., tokens) and the frozen models embeddings-dimensionality^[Since directly learning the prefix-weights proved to result in unstable performance, the authors did not directly train prefix-vectors but a MLP scaling up from a smaller 
-dimensionality to the embedding size. Since the rest of the proxy-model is discarded after training though, the method can be treated as the same principle.] that is prepended to the input of each transformer layer (i.e., the encoder and the decoder-stack). The principle is illustrated in @fig-prefixTuning.
-
-![Illustration of Prefix-tuning. A continuous prefix vector is learned and concatenated to the input embeddings before they are fed into the transformer layers. From @liPrefixTuningOptimizingContinuous2021](../imgs/prefix_tuning.png){#fig-prefixTuning .enlarge-onhover}
-
-This vector can then be used to guide the model during inference.
-The main advantages of this method are 
-
-a) a small number of parameters that need to be learned and
-b) the ability to quickly adapt to different tasks by simply switching out the prefix vector.
-
-Since the learned prefix-weights have to be prepended to each input though, one has to have access to the models internal representation during inference (at least for encoder-decoder-stacks). This is not always possible, especially when using black-box models like LLMs that are hosted on a remote server.
-
-#### Prompt-Tuning
-
-Prompt-tuning [@lesterPowerScaleParameterEfficient2021] is a method that is conceptually very similar to prefix-tuning, but avoids the need for accessing the internal representation of the model during inference by using what the authors call "soft prompts". 
-Again, instead of prompting using discrete tokens, continuous "special tokens" are learned that are concatenated to the input embeddings. 
-The main contribution of Prompt-Tuning over Prefix-Tuning is a) that they showed that inputting the soft-prompts to the encoder alone suffices and more importantly b) that the performance of models fine-tuned in this manner is comparable to full finetuning, at least for larger LLMs (@fig-promptTuning).
+Prompt tuning [@lesterPowerScaleParameterEfficient2021] is conceptually close to prompting as we discussed it in @sec-prompting. The difference is that instead of engineering a prompt constructed from discrete tokens, we let standard gradient descent find a few continuous embedding-vectors that are prepended to the input embeddings of a frozen model.
+These "soft prompts" do not have to correspond to any existing token, they are virtual tokens that only exist in the model's embedding space.
+The trained soft prompt is a single small matrix of shape (number of virtual tokens × embedding dimension), so a few thousand to a few hundred thousand parameters, while the model itself stays untouched. Switching tasks means switching this matrix.
+@lesterPowerScaleParameterEfficient2021 showed that the performance of models tuned in this manner is comparable to full finetuning, at least for larger LLMs (@fig-promptTuning).
 
 ![Results of Prompt-tuning compared to prompt-engineering and complete finetuning, taken from @lesterPowerScaleParameterEfficient2021](../imgs/prompt_tuning.png){#fig-promptTuning .enlarge-onhover}
 
+The same idea works wherever a frozen transformer reads a sequence of embeddings, and it has found its most visible applications in computer vision.
+*Textual Inversion* [@galImageWorthOne2022] uses it to personalize text-to-image models like the ones from @sec-diffModels: from only 3 to 5 images of a concept (your dog, a particular art style), a single new "word" is learned in the embedding space of the frozen text encoder. This pseudo-word can then be used in any prompt ("a painting of *my-dog* on the moon"), and the authors find that a single word embedding suffices to capture such concepts.
+*Visual Prompt Tuning* [@jiaVisualPromptTuning2022] prepends learnable tokens to the image patches of a frozen vision transformer, training less than 1% of the model's parameters and in many cases outperforming full finetuning.
+*CoOp* [@zhouLearningPromptVisionLanguage2022] replaces the hand-written context words of CLIP's zero-shot prompt ("a photo of a [class]") with learnable vectors while all pre-trained parameters stay fixed.
 
+Prompt tuning is conceptually elegant, but it has largely been replaced by adapter-based methods in practice, at least for language models.
+Soft prompts are reported to be hard to optimize, they occupy part of the context window, and their performance gap to full finetuning only closes for very large models.
+The idea of optimizing the *input* instead of the *weights* will come back in @sec-prompt-optimization, though, in a discrete form that works on any model behind an API.
 
-:::{.callout-note}
+::::{.callout-tip collapse="true" appearance="minimal"}
+## Prefix tuning and other soft-prompt variants
 
-### 📝 Task
+Prompt tuning simplified an earlier method, Prefix-Tuning [@liPrefixTuningOptimizingContinuous2021], which learns a continuous prefix that is prepended to the input of *every* transformer layer instead of only the first one (@fig-prefixTuning). It was demonstrated on tasks like generating text descriptions from tables.^[Since directly learning the prefix-weights proved to result in unstable performance, the authors did not directly train prefix-vectors but a MLP scaling up from a smaller dimensionality to the embedding size. Since the rest of the proxy-model is discarded after training though, the method can be treated as the same principle.]
 
-Your turn!
+![Illustration of Prefix-tuning. A continuous prefix vector is learned and concatenated to the input embeddings before they are fed into the transformer layers. From @liPrefixTuningOptimizingContinuous2021](../imgs/prefix_tuning.png){#fig-prefixTuning .enlarge-onhover}
 
-The [huggingface-page on prompt-based finetuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/prompting) describes three more variants of soft-prompt finetuning:
-
-1. [P-Tuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/prompting)
-2. [Multitask prompt tuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/prompting)
-3. [Context-Aware prompt tuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/prompting)
-
-Select one of the three and try to answer the following questions in a markdown-file:
-
-1. What is the core principle?
-2. What is the context in which this tuning method is most efficient?
-3. How much memory can be saved by leveraging this technique (if you can find this indication)
-
-Present your results to the group.
-Upload your results to moodle.
-
-:::
-
-#### TextGrad {#sec-textgrad}
-
-@yuksekgonulOptimizingGenerativeAI2025 described a method for text-based auto differentiation. The authors claim that, given a loss-target, their approach "TextGrad" allows to improve a model's performance by directly tuning the discrete textual prompt used for generating the model's answer across various tasks.
-This is done by implementing a system analogous to the autograd implementation in PyTorch (see @fig-textGrad for an illustration).
-
-![The TextGrad optimization schema, taken from @yuksekgonulOptimizingGenerativeAI2025](../imgs/textgrad.png){#fig-textGrad .enlarge-onhover}
-
-A "loss"-function is defined, i.e., any function that takes the textual output and evaluates its quality. This can be a classic loss function like binary accuracy or a set of rules for evaluating text quality that are given to a language model to compare the result with the ground truth.
-This "loss" is then taken into account by the "optimizer", which is another LLM-Call that takes the output and loss and critiques the appropriate Variables (i.e., the initial prompt). This critique or "gradient" as it is called in the Autograd analogy is then taken to update the initial prompt using another LLM-call (the step in Autograd). This process continues iteratively until the results are satisfactory or a predefined number of iterations is reached.
-
-:::{.callout-note}
-
-#### 📝 Task
-
-Your turn!
-
-Install [TextGrad](https://github.com/zou-group/textgrad) and get the [tutorial on optimizing a solution](https://colab.research.google.com/github/zou-group/TextGrad/blob/main/examples/notebooks/Tutorial-Solution-Optimization.ipynb) to run using the following snippet to initialize your LMStudio/Ollama server:
-
-```python
-import textgrad as tg
-from openai import OpenAI
-from textgrad.engine.local_model_openai_api import ChatExternalClient
-
-client = OpenAI(base_url="<your endpoint>", api_key="<some key>") 
-engine = ChatExternalClient(client=client, model_string="<your model of choice>") 
-
-tg.set_backward_engine(engine, override=True)
-```
-
-If this tutorial runs for you, adapt the code so that it generates the reasoning to the following riddle:
-
-> A farmer with a wolf, a goat, and a cabbage must cross a river by boat. The boat can carry only the farmer and a single item. If left unattended together, the wolf would eat the goat, or the goat would eat the cabbage. How can they cross the river without anything being eaten? - Taken from [wikipedia](https://en.wikipedia.org/wiki/Wolf,_goat_and_cabbage_problem)
-
-Solution:
-goat -> empty -> wolf -> goat -> cabbage -> empty -> goat
-:::
+The [huggingface-page on prompt-based finetuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/prompting) describes further variants, among them P-Tuning (soft prompts produced by a small prompt encoder and allowed anywhere in the input), Multitask Prompt Tuning (one shared soft prompt decomposed into task-specific parts) and Context-Aware Prompt Tuning.
+::::
 
 ### Adapter-based finetuning
 
@@ -165,90 +91,682 @@ $$
 
 A is initialized with random values sampled from a normal distribution and B is initialized as a zero matrix so that $\Delta W$ is zero at the start of the training.
 
-This results in a reduction of the number of parameters to be trained from $d_{in} \cdot d_{out}$ to $d_{in} \cdot r  + d_{out} \cdot r$ as is illustrated in @fig-loRaMats.
+This results in a reduction of the number of parameters to be trained from $d_{in} \cdot d_{out}$ to $d_{in} \cdot r  + d_{out} \cdot r$.
+The price is that $BA$ can only represent updates of rank $r$ or lower. Whether this is a problem depends on how much of the "true" update is concentrated in a few directions, which, following @aghajanyanIntrinsicDimensionalityExplains2020, is usually the case for finetuning.
+The interactive illustration below shows this trade-off for a small example update $\Delta W$ whose importance is concentrated in a few directions. It starts at full rank, where $BA$ reproduces $\Delta W$ exactly (at twice its number of parameters); slide the rank down to see how little is lost.
 
-```{r loRaMats}
-#| fig-width: 8
-#| fig-height: 2.5
-#| label: fig-loRaMats
-#| fig-cap: Illustration of the LoRA approximation of a weight matrix $\Delta W$ as the product of two lower-rank matrices $A$ and $B$. The rank of the approximation is $r << d_{in}, d_{out}$.
-#| classes: .enlarge-onhover
-
-mat1 = matrix(round(runif(10, -2,2), 2), nrow = 5, byrow = TRUE)
-
-mat2 = matrix(round(runif(10, -2,2), 2), nrow = 2, byrow = TRUE)
-
-
-display_a_multiplication(mat1, 
-                         mat2,
-                         bracket_kink_length = 0.4,
-                         show_names = T)
+```{ojs}
+//| echo: false
+//| output: false
+loraD = 24
+loraRng = d3.randomNormal.source(d3.randomLcg(42))()
+// orthonormal bases via Gram-Schmidt, singular values decay quickly (low intrinsic dimension)
+function loraBasis() {
+  const vs = [];
+  for (let k = 0; k < loraD; k++) {
+    let v = d3.range(loraD).map(() => loraRng());
+    for (const u of vs) { const p = d3.sum(v, (x, i) => x * u[i]); v = v.map((x, i) => x - p * u[i]); }
+    const nrm = Math.hypot(...v); vs.push(v.map(x => x / nrm));
+  }
+  return vs;
+}
+loraU = loraBasis()
+loraV = loraBasis()
+loraS = d3.range(loraD).map(k => 3 * Math.exp(-k / 3))
+loraTotal = d3.sum(loraS, x => x * x)
+loraApprox = r => d3.range(loraD).map(i => d3.range(loraD).map(j => d3.sum(d3.range(r), k => loraS[k] * loraU[k][i] * loraV[k][j])))
+loraCells = (M, name) => M.flatMap((row, i) => row.map((v, j) => ({i, j, v, name})))
+loraMax = d3.max(loraApprox(loraD).flat(), Math.abs)
+function loraHeat(cells, w, h, title) {
+  return Plot.plot({
+    width: w, height: h, margin: 0, marginTop: 18, padding: 0, style: {background: "transparent", fontSize: "10px"},
+    x: {axis: null}, y: {axis: null},
+    color: {type: "diverging", scheme: "RdBu", domain: [-loraMax, loraMax]},
+    marks: [Plot.cell(cells, {x: "j", y: "i", fill: "v", inset: 0}), Plot.text([title], {frameAnchor: "top", dy: -14, fontWeight: 600})]
+  });
+}
 ```
 
+<details class="cd-details">
+<summary><span>Interactive illustration: what does the rank buy you?</span><span class="cd-hint"></span></summary>
 
+:::: {.cd-grid}
 
-#### QLoRA (Quantized Low-Rank Adaptation)
+::: {.cd-card}
+<div class="cd-title">Low-rank factors <span class="cd-badge">LoRA</span></div>
+<div class="cd-desc">B and A are the only trained matrices. Their area grows linearly with the rank r, the full matrix ΔW (right) has a fixed size of d × d.</div>
 
-QLoRA [@dettmersQLoRAEfficientFinetuning2023] builds on the concept of LoRA by further reducing the memory footprint and computational requirements.
-It does this, next do some other optimizations, by quantizing, i.e. reducing the precision of, the frozen pretrained LLM. The process of quantization is illustrated in @fig-quantization.
+```{ojs}
+//| echo: false
+viewof loraR = Inputs.range([1, loraD], {step: 1, value: loraD, label: "Rank r"})
+loraB = d3.range(loraD).map(i => d3.range(loraR).map(k => Math.sqrt(loraS[k]) * loraU[k][i]))
+loraA = d3.range(loraR).map(k => d3.range(loraD).map(j => Math.sqrt(loraS[k]) * loraV[k][j]))
+loraBA = loraApprox(loraR)
+loraErr = d3.sum(loraS.slice(loraR), x => x * x) / loraTotal
+htl.html`<div>
+  <div class="cd-stats">
+    <span><b>${2 * loraD * loraR}</b>trained params</span>
+    <span><b>${loraD * loraD}</b>params of ΔW</span>
+    <span><b>${Math.round(100 * (1 - loraErr))}%</b>of ΔW captured</span>
+  </div>
+  <div class="cd-plot" style="gap:6px;align-items:flex-start">
+    ${loraHeat(loraCells(loraB), 8 * loraR + 2, 8 * loraD + 18, "B")}
+    ${loraHeat(loraCells(loraA), 8 * loraD, 8 * loraR + 18, "A")}
+    <span style="align-self:center;font-size:1.3rem">=</span>
+    ${loraHeat(loraCells(loraBA), 8 * loraD, 8 * loraD + 18, "BA")}
+  </div>
+</div>`
+```
+:::
 
-![Illustration of the result of quantization to 32, 16, 8 and 4 bits. The top of the image shows the same color-gradient under all quantizations, the bottom image is the quantized chapter-illustration.](../imgs/finetuning_quantization_demo.png){#fig-quantization .enlarge-onhover}
+::: {.cd-card}
+<div class="cd-title">The full update <span class="cd-badge base">full finetuning</span></div>
+<div class="cd-desc">The update a full finetuning would learn. Compare it to BA on the left: a handful of ranks already reproduces most of its structure.</div>
 
-They report a reduction of GPU-requirements for finetuning a 65B parameter model from more than 780GB VRAM to a measly number under 48 GB, allowing it to be finetuned in a single GPU.
-They also report performance values of up to 99.3% of the performance of ChatGPT on the vicuna benchmark^[which is now defunct and replaced by the MT-Bench score @ChatbotArenaLeaderboard].
+```{ojs}
+//| echo: false
+htl.html`<div class="cd-plot">${loraHeat(loraCells(loraApprox(loraD)), 8 * loraD, 8 * loraD + 18, "ΔW")}</div>`
+```
+:::
 
-#### X-LoRA (Mixture of Experts with LoRA)
+::: {.cd-card}
+<div class="cd-title">The trade-off <span class="cd-badge">rank</span></div>
+<div class="cd-desc">Trained parameters (as share of ΔW) grow linearly with r, while the captured part of the update saturates quickly. Below: the same numbers for a single 4096 × 4096 matrix, as found in an 8B model.</div>
 
-Mixture of experts is a pretty old idea generally [@jacobsAdaptiveMixturesLocal1991] and has been used in the context of Deep Learning and more specifically NLP for quite some time now [@shazeerOutrageouslyLargeNeural2017]. There are also some examples for recent LLMs that are utilizing the concept to achieve better performance, e.g. @jiangMixtralExperts2024
-The basic idea is to split a model into multiple smaller models, each of which is an expert on a specific topic.
-During inference, the input is routed to the expert that is most likely to be able to answer the question. This can be done by having a router-model that predicts the topic of the input and then routes it to the corresponding expert.
-This approach was applied to LoRA-based finetuning by @buehlerXLoRAMixtureLowRank2024a who propose X-LoRA, which is a mixture of experts that uses LoRA-finetuned models as experts.
-This is done by training a set of low rank adaptation matrices and using a router-model that predicts a scaling factor for each expert based on the input. The output of the model is then the weighted sum of the outputs of all experts. This scaling is done on a token-by-token basis, which allows a highly granular control over the output of the model.
+```{ojs}
+//| echo: false
+loraCurve = d3.range(1, loraD + 1).flatMap(r => [
+  {r, y: 2 * loraD * r / (loraD * loraD), what: "trained params / size of ΔW"},
+  {r, y: 1 - d3.sum(loraS.slice(r), x => x * x) / loraTotal, what: "share of ΔW captured"}])
+htl.html`<div class="cd-plot">${Plot.plot({
+  width: 330, height: 200, marginLeft: 40, style: {background: "transparent", fontSize: "10px"},
+  x: {label: "rank r"}, y: {label: null, grid: true, tickFormat: "%", domain: [0, 2]},
+  color: {domain: ["trained params / size of ΔW", "share of ΔW captured"], range: ["#dc2626", "#4338ca"], legend: true},
+  marks: [Plot.line(loraCurve, {x: "r", y: "y", stroke: "what"}), Plot.ruleX([loraR], {stroke: "#64748b", strokeDasharray: "4,3"})]
+})}</div>
+<div class="cd-stats">
+  <span><b>${(2 * 4096 * loraR / 1e3).toFixed(0)}k</b>LoRA params (d = 4096)</span>
+  <span><b>${(4096 * 4096 / 1e6).toFixed(1)}M</b>full matrix</span>
+  <span><b>${(100 * 2 * 4096 * loraR / (4096 * 4096)).toFixed(2)}%</b>trained</span>
+</div>`
+```
+:::
 
-#### Unsloth
+::::
 
-Unsloth [@unsloth] is a python-module that implements LoRA-finetuning in a very efficient way that further reduces raining resource requirements.
-This is mostly done by a far more efficient Gradient Descent algorithm that is specifically optimized for LoRA finetuning [@IntroducingUnsloth].
+</details>
 
-They additionally introduced dynamic quantization to their models, which allows them to further reduce the memory footprint without losing too much performance.
-<!-- 
+The example update was constructed so that its importance decays quickly over directions, which is what @aghajanyanIntrinsicDimensionalityExplains2020 found for real finetuning updates. For an update without such structure (e.g. learning a completely new domain), low ranks would capture much less, which is one explanation for the findings of @bidermanLoRALearnsLess2024 discussed below.
+
+Since $W_0$ stays frozen, the trained adapter is just the set of small $A$ and $B$ matrices. It can be stored separately (often only a few megabytes), swapped at runtime, or merged into $W_0$ after training so that inference costs nothing extra.
+
+Two design decisions remain when applying LoRA: the rank $r$ and *which* weight matrices get an adapter.
+The original paper only adapted the attention projections, and many tutorials still do so.
+Later work showed that this matters a lot.
+@bidermanLoRALearnsLess2024 found that in standard low-rank settings LoRA underperforms full finetuning on demanding domains like code and math, but in exchange forgets less of the base model's abilities, which directly addresses the catastrophic forgetting problem mentioned above.
+@schulmanLoRAWithoutRegret2025 systematically compared both and report that LoRA can match full finetuning on small to medium datasets if two conditions are met: the adapters are applied to *all* layers, especially the MLP layers that hold most of the parameters (attention-only LoRA significantly underperforms), and the learning rate is set to roughly ten times the one that would be used for full finetuning.
+
 :::{.callout-note}
 
 ### 📝 Task
 
 Your turn!
 
-The [huggingface-page on adapter-based finetuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/adapter) describes a good handfull of other variants for adapter-based finetuning. Select one of the following two:
+Let's see how many parameters LoRA actually trains. You do not need a GPU for this, we only load a small model and wrap it, no training happens.
 
-1. [OFT](https://huggingface.co/docs/peft/main/en/conceptual_guides/adapter#orthogonal-finetuning-oft)
-2. [BONE](https://huggingface.co/docs/peft/main/en/conceptual_guides/adapter#bone)
+```bash
+uv add transformers peft torch
+```
 
-Try to answer the following questions in the same markdown-file as before:
+1. Load `Qwen/Qwen3-0.6B` with `AutoModelForCausalLM.from_pretrained` and print the model to see the names of its linear layers (`q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj`).
+2. Wrap the model with `peft.get_peft_model(model, LoraConfig(r=..., target_modules=...))` and call `print_trainable_parameters()`.
+3. Fill a small table for the ranks 1, 8 and 64 and the two target settings `["q_proj", "v_proj"]` (attention only, as in the original paper) and `"all-linear"`.
+4. Compute by hand how many parameters a single adapter on one `down_proj` matrix has at rank 8 and check it against the formula above.
 
-1. What is the core principle?
-2. How does this method compare to  LoRA?
-3. How much memory can be saved by leveraging this technique (if you can find this indication)
+Which setting would you choose for a small dataset, and what does @schulmanLoRAWithoutRegret2025 suggest?
 
-Present your results to the group and upload the markdown-file to moodle.
-You do not have 
-::: -->
+:::
 
-### (IA)³
+#### QLoRA (Quantized Low-Rank Adaptation)
 
-@liuFewShotParameterEfficientFineTuning2022 propose (IA)³ (Infused Adapter by Inhibiting and Amplifying Inner Activations) which additionally builds on the central concepts of Soft Prompting and LoRA.
-Instead of learning additional tokens to prepend to the input or adaptation matrices for each layer, they propose the training of a small set of additional vectors that are used to item-wise rescale select hidden states of the model. A schematic illustration can be seen in @fig-ia3.
+QLoRA [@dettmersQLoRAEfficientFinetuning2023] builds on the concept of LoRA by further reducing the memory footprint and computational requirements.
+It does this, besides some other optimizations, by quantizing, i.e. reducing the precision of, the frozen pretrained LLM. The process of quantization is illustrated in @fig-quantization.
 
-![Illustration of the adaptation principle of (IA)³. The input is passed through the model and then the selected hidden states are rescaled by the learned vectors. Q, K and V are the learned hidden weights for the queries, keys and values of a self-attention mechanism. The depiction on the right illustrates the adaptation of the weights of the feed-forward-part of a transformer. Image taken from @liuFewShotParameterEfficientFineTuning2022](../imgs/ia3.png){#fig-ia3 .enlarge-onhover}
+![Illustration of the result of quantization to 32, 16, 8 and 4 bits. The top of the image shows the same color-gradient under all quantizations, the bottom image is the quantized chapter-illustration.](../imgs/finetuning_quantization_demo.png){#fig-quantization .enlarge-onhover}
 
-They also report their adaptation-strategy to work better and in a less resource-intensive way than LoRA and the other methods we have discussed so far, achieving higher accuracy with fewer parameters on their benchmark (@fig-ia3performance).
+They report a reduction of GPU-requirements for finetuning a 65B parameter model from more than 780GB VRAM to a measly number under 48 GB, allowing it to be finetuned in a single GPU.
+They also report performance values of up to 99.3% of the performance of ChatGPT on the vicuna benchmark^[which is now defunct and replaced by the MT-Bench score @ChatbotArenaLeaderboard].
+QLoRA is still the default way to finetune models on consumer hardware or a free Colab GPU.
 
-![ Performance of (IA)³ compared to other parameter-efficient finetuning approaches. Image taken from @liuFewShotParameterEfficientFineTuning2022](../imgs/ia3_performance.png){#fig-ia3performance .enlarge-onhover}
+::::{.callout-tip collapse="true" appearance="minimal"}
+## More relatives of LoRA
 
-Additionally, they report a super-human performance of 75.8% on the RAFT, which provides only 50 training examples per task.
+The adapter family has grown large. Some members you will encounter:
 
+**DoRA** (Weight-Decomposed Low-Rank Adaptation) [@liuDoRAWeightDecomposedLowRank2024] decomposes each pre-trained weight matrix into a *magnitude* (the length of each column vector) and a *direction* (the normalized column vectors). The direction is updated with a regular LoRA adapter, the magnitude gets its own small trainable vector. The authors argue that this decomposition lets the update behave more like full finetuning, and report that DoRA consistently outperforms LoRA at the same number of trainable parameters. In practice it is a drop-in replacement: in the `peft` library it is enabled by setting `use_dora=True` in the `LoraConfig`.
+
+**X-LoRA** [@buehlerXLoRAMixtureLowRank2024a] applies the mixture-of-experts idea [@jacobsAdaptiveMixturesLocal1991; @shazeerOutrageouslyLargeNeural2017; @jiangMixtralExperts2024] to adapters: several LoRA adapters are trained as experts and a router predicts a scaling factor for each of them per token, so the output is a token-wise weighted combination of all experts.
+
+**(IA)³** [@liuFewShotParameterEfficientFineTuning2022] does not learn matrices at all but only vectors that rescale the keys, values and feed-forward activations element-wise (@fig-ia3). This results in even fewer parameters than LoRA, and the authors report strong results in few-shot settings with only 50 training examples per task.
+
+![Illustration of the adaptation principle of (IA)³. Image taken from @liuFewShotParameterEfficientFineTuning2022](../imgs/ia3.png){#fig-ia3 .enlarge-onhover}
+
+The [huggingface-page on adapter-based finetuning](https://huggingface.co/docs/peft/main/en/conceptual_guides/adapter) lists many more (OFT, BOFT, VeRA, PiSSA, ...), most of which change the initialization or parametrization of the adapter while keeping the LoRA workflow.
+::::
+
+## Optimizing the prompt instead of the weights {#sec-prompt-optimization}
+
+All methods so far required access to the model's weights and a GPU.
+Remember the idea of prompt tuning, though: instead of changing the model, change its input.
+If we use *discrete* text instead of continuous vectors, we can optimize prompts for any model, including those behind an API, and the result stays readable.
+This idea is related to the editor loop from @sec-editor, in which one LLM call critiques the output of another, but now the critique is used to improve the *prompt* for all future inputs instead of a single answer.
+
+### TextGrad {#sec-textgrad}
+
+@yuksekgonulOptimizingGenerativeAI2025 described a method for text-based auto differentiation. The authors claim that, given a loss-target, their approach "TextGrad" allows to improve a model's performance by directly tuning the discrete textual prompt used for generating the model's answer across various tasks.
+This is done by implementing a system analogous to the autograd implementation in PyTorch (see @fig-textGrad for an illustration).
+
+![The TextGrad optimization schema, taken from @yuksekgonulOptimizingGenerativeAI2025](../imgs/textgrad.png){#fig-textGrad .enlarge-onhover}
+
+A "loss"-function is defined, i.e., any function that takes the textual output and evaluates its quality. This can be a classic loss function like binary accuracy or a set of rules for evaluating text quality that are given to a language model to compare the result with the ground truth.
+This "loss" is then taken into account by the "optimizer", which is another LLM-Call that takes the output and loss and critiques the appropriate Variables (i.e., the initial prompt). This critique or "gradient" as it is called in the Autograd analogy is then taken to update the initial prompt using another LLM-call (the step in Autograd). This process continues iteratively until the results are satisfactory or a predefined number of iterations is reached.
+
+::::{.callout-tip collapse="true" appearance="minimal"}
+## Optional: running TextGrad with a local model
+
+Install [TextGrad](https://github.com/zou-group/textgrad) and get the [tutorial on optimizing a solution](https://colab.research.google.com/github/zou-group/TextGrad/blob/main/examples/notebooks/Tutorial-Solution-Optimization.ipynb) to run using the following snippet to initialize your LMStudio/Ollama server:
+
+```python
+import textgrad as tg
+from openai import OpenAI
+from textgrad.engine.local_model_openai_api import ChatExternalClient
+
+client = OpenAI(base_url="<your endpoint>", api_key="<some key>")
+engine = ChatExternalClient(client=client, model_string="<your model of choice>")
+
+tg.set_backward_engine(engine, override=True)
+```
+
+If this tutorial runs for you, adapt the code so that it generates the reasoning to the following riddle:
+
+> A farmer with a wolf, a goat, and a cabbage must cross a river by boat. The boat can carry only the farmer and a single item. If left unattended together, the wolf would eat the goat, or the goat would eat the cabbage. How can they cross the river without anything being eaten? - Taken from [wikipedia](https://en.wikipedia.org/wiki/Wolf,_goat_and_cabbage_problem)
+
+Solution:
+goat -> empty -> wolf -> goat -> cabbage -> empty -> goat
+::::
+
+### GEPA {#sec-gepa}
+
+GEPA [@agrawalGEPAReflectivePrompt2025] takes the idea of learning from textual feedback and combines it with an evolutionary search over many prompt candidates.
+It is designed for whole LLM pipelines with several modules (like the ones we built in @sec-orchestration), and optimizes the instruction of each module.
+Two ideas distinguish it from TextGrad:
+
+**Reflection on full traces.** The program is run on a small batch of training examples and everything is recorded: the inputs and outputs of each module and, importantly, *textual feedback* from the evaluation function, e.g. "predicted 'top_up_failed', but the correct intent is 'top_up_reverted'". A reflection LLM reads these traces and proposes a new instruction for one module.
+
+**Pareto-based selection of candidates.** Instead of always continuing with the one best prompt found so far, GEPA keeps a pool of candidates and tracks, for each validation example, which candidate scores best on it. Every candidate that is the best on *at least one* example stays on this "Pareto front" and can be chosen as the parent for the next mutation. This keeps prompts alive that learned a useful rule for a niche of examples even if their average score is not the highest, and they can later be merged with other candidates.
+
+The term comes from multi-objective optimization: a candidate is *Pareto-optimal* if no other candidate is at least as good on every objective and better on at least one. Imagine we only had two objectives, the accuracy on queries about failed top-ups and the accuracy on queries about reverted top-ups:
+
+```{ojs}
+//| echo: false
+paretoToy = [
+  {name: "A", billing: 0.9, legal: 0.2}, {name: "B", billing: 0.75, legal: 0.6}, {name: "C", billing: 0.3, legal: 0.95},
+  {name: "D", billing: 0.6, legal: 0.4}, {name: "E", billing: 0.45, legal: 0.3}, {name: "F", billing: 0.8, legal: 0.15},
+  {name: "G", billing: 0.2, legal: 0.7}
+].map(c => ({...c, avg: (c.billing + c.legal) / 2}))
+paretoDominated = c => paretoToy.some(o => o !== c && o.billing >= c.billing && o.legal >= c.legal && (o.billing > c.billing || o.legal > c.legal))
+paretoBest = paretoToy.reduce((a, b) => b.avg > a.avg ? b : a)
+viewof paretoSel = Inputs.radio(["pareto", "current_best"], {value: "pareto", label: "Selection"})
+paretoParent = c => paretoSel === "pareto" ? !paretoDominated(c) : c === paretoBest
+htl.html`<div class="cd-plot">${Plot.plot({
+  width: 380, height: 300, marginLeft: 45, inset: 15, style: {background: "transparent", fontSize: "11px"},
+  x: {label: "accuracy on top_up_failed", domain: [0, 1], tickFormat: "%"},
+  y: {label: "accuracy on top_up_reverted", domain: [0, 1], tickFormat: "%"},
+  marks: [
+    Plot.line(paretoToy.filter(c => !paretoDominated(c)).sort((a, b) => a.billing - b.billing), {x: "billing", y: "legal", stroke: "#4338ca", strokeDasharray: "4,3"}),
+    Plot.dot(paretoToy, {x: "billing", y: "legal", r: 9, fill: c => paretoParent(c) ? "#4338ca" : "#cbd5e1",
+      title: c => `${c.name}: average ${Math.round(100 * c.avg)}%${paretoDominated(c) ? ", dominated" : ", on the front"}`}),
+    Plot.text(paretoToy, {x: "billing", y: "legal", text: "name", fill: "white", fontWeight: 600})
+  ]})}</div>`
+```
+
+A, B and C lie on the Pareto front: no other candidate beats them on both objectives, while D, for example, is dominated by B. `current_best` would only continue with B, the best average. Pareto selection also keeps C, the only candidate that has understood reverted top-ups, so its children can inherit that. In GEPA, *every validation example* is its own objective.
+
+```{mermaid}
+%%| label: fig-gepa
+%%| fig-cap: The GEPA loop. A parent is sampled from the Pareto front, run on a minibatch, a reflection LLM rewrites the instruction based on traces and feedback, and the child is kept if it improves.
+flowchart LR
+    POOL[(Candidate pool)] --> SEL[Sample parent from<br>Pareto front]
+    SEL --> RUN[Run on minibatch,<br>record traces + feedback]
+    RUN --> REF[Reflection LLM<br>proposes new instruction]
+    REF --> EVAL{Better on<br>minibatch?}
+    EVAL -- yes --> VAL[Score on validation set]
+    VAL --> POOL
+    EVAL -- no --> SEL
+```
+
+The authors report that GEPA outperforms GRPO, a reinforcement learning method we will look at in @sec-ft-preferences, by 6% on average (up to 20%) across six tasks while using up to 35 times fewer rollouts, and outperforms the previous best prompt optimizer MIPROv2 by more than 10% [@agrawalGEPAReflectivePrompt2025].
+In other words, for many tasks it is worth trying prompt optimization *before* starting a finetuning run.
+
+We ran GEPA on the task of the next exercise: assigning Banking77 customer queries to ten easily confused top-up intents (30 training, 50 validation and 150 test queries, 300 metric calls per run), three times with Pareto selection and three times with `current_best`.
+
+```{ojs}
+//| echo: false
+//| output: false
+gepaRuns = FileAttachment("../data/gepa_runs.json").json()
+gepaRun = gepaRuns.pareto[0]
+gepaFront = {
+  const sc = gepaRun.candidates.map(c => c.scores.map(v => v ?? 0));
+  const dominates = (b, a) => b.every((y, k) => y >= a[k]) && b.some((y, k) => y > a[k]);
+  return new Set(sc.map((a, i) => sc.some((b, j) => j !== i && dominates(b, a)) ? null : i).filter(i => i != null));
+}
+gepaLabel = i => `${i === gepaRun.best_idx ? "★" : gepaFront.has(i) ? "◆" : " "} #${i} (${Math.round(100 * gepaRun.candidates[i].agg)}%)`
+gepaCells = gepaRun.candidates.flatMap((c, i) => c.scores.map((v, k) => ({i, lab: gepaLabel(i), k, v})))
+gepaTraces = ["pareto", "current_best"].flatMap(s => gepaRuns[s].map(r => {
+  let best = 0;
+  const pts = r.candidates.map(c => ({s, seed: r.seed, calls: c.calls, val: 100 * (best = Math.max(best, c.agg))}));
+  return [...pts, {...pts[pts.length - 1], calls: 300, test: r.best_test}];
+}))
+gepaEnds = {
+  const ends = gepaTraces.map(t => ({...t[t.length - 1], ly: t[t.length - 1].val})).sort((p, q) => p.ly - q.ly);
+  ends.forEach((e, i) => { if (i > 0 && e.ly - ends[i - 1].ly < 1.8) e.ly = ends[i - 1].ly + 1.8; });
+  return ends;
+}
+gepaShow = gepaHover ?? {i: gepaRun.best_idx, k: null}
+gepaCand = gepaRun.candidates[gepaShow.i]
+```
+
+```{ojs}
+//| echo: false
+//| label: fig-gepa-runs
+//| fig-cap: "Best validation accuracy found so far over the course of each run. The number at the end of each line is the test accuracy of that run's final prompt (unoptimized: 86.7%)."
+Plot.plot({
+  width: 560, height: 260, marginRight: 40, style: {background: "transparent", fontSize: "11px"},
+  x: {label: "metric calls", domain: [0, 300]}, y: {label: "best validation accuracy (%)", domain: [70, 95]},
+  color: {legend: true, domain: ["pareto", "current_best"], range: ["#4338ca", "#d97706"]},
+  marks: [
+    gepaTraces.map(t => Plot.line(t, {x: "calls", y: "val", stroke: "s", curve: "step-after", strokeOpacity: 0.8})),
+    Plot.text(gepaEnds, {x: "calls", y: "ly", text: d => `${d.test.toFixed(1)}`, fill: "s", textAnchor: "start", dx: 4})
+  ]})
+```
+
+```{ojs}
+//| echo: false
+//| label: fig-gepa-heatmap
+//| fig-cap: "One Pareto run: candidates (rows, #0 unoptimized, ◆ on the Pareto front, ★ best average) on the 50 validation queries (columns). Green correct, red wrong. Hover to read the query and the candidate's instruction below."
+viewof gepaHover = Plot.plot({
+  width: 640, height: 20 + 130 + 30 * gepaRun.candidates.length, marginTop: 20, marginLeft: 85, marginBottom: 130, padding: 0.08,
+  style: {background: "transparent", fontSize: "10px"},
+  x: {label: null, tickRotate: -60, domain: d3.range(gepaRuns.val.length), tickFormat: k => k % 5 === 0 ? gepaRuns.val[k].intent : ""},
+  y: {label: null, domain: gepaRun.candidates.map((_, i) => gepaLabel(i))},
+  marks: [
+    Plot.cell(gepaCells, {x: "k", y: "lab", fill: d => d.v == null ? "#e5e7eb" : d.v > 0 ? "#059669" : "#dc2626"}),
+    Plot.cell(gepaCells, Plot.pointer({x: "k", y: "lab", fill: "none", stroke: "#0f172a", strokeWidth: 2}))
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+htl.html`<div class="cd-card">
+  ${gepaShow.k == null ? "" : htl.html`<div class="cd-desc"><b>Query:</b> ${gepaRuns.val[gepaShow.k].query} <b>Gold:</b> ${gepaRuns.val[gepaShow.k].intent}</div>`}
+  <div class="cd-title">Candidate #${gepaShow.i}</div>
+  <div class="cd-desc">Parent: ${gepaCand.parents?.filter(p => p != null).map(p => `#${p}`).join(", ") || "none"} · found after ${gepaCand.calls} metric calls · ${gepaCand.instruction.split(/\s+/).length} words</div>
+  <div class="cd-sent" style="--c:#4338ca;-webkit-line-clamp:unset;white-space:pre-wrap">${gepaCand.instruction}</div>
+</div>`
+```
+
+Validation accuracy rose from 76% to 82–92% in every run, but test accuracy only moved from 86.7% to 84.7–90%: the validation set was used to *choose* the winner, so its score is optimistic (selection leakage). The reflection LLM also tends to write long rule books with training queries copied in as examples (hover over the ★ row), a form of overfitting. Pareto runs end slightly higher on test (88.9% vs. 87.1% on average), but with three runs each and a few queries difference, this is not a reliable result.
+
+GEPA is available as a standalone library and is integrated into DSPy, a framework that treats LLM pipelines as programs with optimizable prompts, as well as into Google's ADK (`adk optimize`, which currently optimizes the root agent's instruction).
+
+:::{.callout-note}
+
+### 📝 Task
+
+Your turn!
+
+We optimize an intent classifier for a banking chatbot. The Banking77 dataset [@casanuevaEfficientIntentDetection2020] contains customer queries labelled with 77 intents. We only use the ten intents around topping up an account, which are hard to tell apart even for humans: is "my top-up did not go through" `top_up_failed`, `pending_top_up` or `top_up_reverted`? The model does not know how the dataset authors drew these lines, it can only learn them from the feedback of the metric.
+
+```bash
+uv add dspy datasets
+```
+
+1. Load the data. We take 3 queries per intent for training, 3 further ones for validation and 15 per intent from the official test split:
+
+```python
+import dspy
+from datasets import load_dataset
+from typing import Literal
+
+LABELS = ["automatic_top_up", "pending_top_up", "top_up_by_bank_transfer_charge", "top_up_by_card_charge",
+          "top_up_by_cash_or_cheque", "top_up_failed", "top_up_limits", "top_up_reverted",
+          "topping_up_by_card", "verify_top_up"]
+
+ds = load_dataset("PolyAI/banking77")
+names = ds["train"].features["label"].names
+
+def pick(split, per_label, offset=0):
+    out = []
+    for label in LABELS:
+        rows = [r for r in ds[split] if names[r["label"]] == label][offset:offset + per_label]
+        out += [dspy.Example(query=r["text"], intent=label).with_inputs("query") for r in rows]
+    return out
+
+train, val, test = pick("train", 3), pick("train", 3, offset=3), pick("test", 15)
+```
+
+2. Connect DSPy to your local model and define the classifier:
+
+```python
+lm = dspy.LM("ollama_chat/<your model>", api_base="http://localhost:11434", api_key="")
+dspy.configure(lm=lm)
+
+class Intent(dspy.Signature):
+    """Classify the banking customer query."""
+    query: str = dspy.InputField()
+    intent: Literal[tuple(LABELS)] = dspy.OutputField()
+
+program = dspy.Predict(Intent)
+```
+
+3. Measure the test accuracy of the unoptimized program with `dspy.Evaluate`.
+4. Write a metric for GEPA. It receives the gold example and the prediction and returns a `dspy.Prediction(score=..., feedback=...)`. The feedback is what the reflection LLM learns from, so for a wrong answer it should at least say what was predicted and what would have been correct:
+
+```python
+def metric(gold, pred, trace=None, pred_name=None, pred_trace=None):
+    ...
+    return dspy.Prediction(score=..., feedback=...)
+```
+
+5. Run the optimizer and evaluate the optimized program on the test set:
+
+```python
+gepa = dspy.GEPA(metric=metric, max_metric_calls=200, reflection_lm=lm, num_threads=4)
+optimized = gepa.compile(program, trainset=train, valset=val)
+print(optimized.predictors()[0].signature.instructions)
+```
+
+6. Read the optimized instruction. Which distinctions between the intents did it discover? Does it contain examples copied from the training data? Then run the optimization a second time with `candidate_selection_strategy="current_best"`, which always continues from the single best prompt (as TextGrad does) instead of the Pareto front, and compare. Keep the results of our runs above in mind before drawing conclusions from a single run.
+7. Bonus: return a feedback that only contains the score ("wrong") and no rule. What happens?
+
+:::
+
+### TextGrad, revisited
+
+With GEPA in mind, some weaknesses of the TextGrad approach become visible.
+
+The autograd analogy is appealing, but it is mostly an analogy. A "textual gradient" is a natural-language criticism generated by an LLM, it has no direction or magnitude in a mathematical sense, and there is no step size and no guarantee that a step improves the loss.
+In TextGrad's standard setup, a single variable is updated greedily step by step. An update that fixes one example can silently break others, and once the prompt drifts into a bad region there is no other candidate to fall back to. GEPA's Pareto front addresses exactly this, and the `current_best` run in the task above is the corresponding experiment.
+Prompts optimized on a handful of examples are also prone to overfitting: @wuReflectionEnhancedMetaOptimization2025 report that TextGrad-optimized prompts for Qwen3-32B reached 91–96% validation accuracy on GSM8K but only 62–69% test accuracy (a preprint that proposes a competing method, so read it with some care). This is why the GEPA task uses a separate validation and test set.
+Finally, TextGrad propagates criticism backwards through all components of a pipeline. @chenTextualEquilibriumPropagation2026 show that in deep pipelines this feedback either grows exponentially with depth ("exploding textual gradients") or loses its specificity ("vanishing textual gradients"), and propose to optimize each component locally instead.
+
+To be fair to TextGrad, it was also designed for a use case GEPA does not target: optimizing a single *solution* (an answer, a piece of code, a molecule) at test time, without any training set. For that, a greedy critique-and-revise loop is a perfectly reasonable choice.
+
+## Beyond supervised finetuning: preferences and rewards {#sec-ft-preferences}
+
+So far, all methods learned from *demonstrations*, i.e. inputs paired with the outputs we want to see, whether they used them to update weights or to score prompt candidates.
+This is called supervised finetuning (SFT) and was the second step in the creation of instruct models (@sec-instruct).
+For many tasks, though, it is much easier to say which of two answers is better, or to check whether an answer is correct, than to write the perfect answer.
+Modern training pipelines therefore usually follow SFT with a second stage that learns from such signals, using the same LoRA adapters we just discussed.
+
+The classic approach for this stage is Reinforcement Learning from Human Feedback (RLHF) as used for InstructGPT and ChatGPT [@ouyangTrainingLanguageModels2022].
+We will discuss it in depth in the next session (@sec-alignment) together with the question of *what* models should be aligned to; here we only need its mechanics, because they explain why the newer methods look the way they do.
+
+RLHF works in two phases. First, the model generates several answers per prompt and human raters say which one they prefer. From these comparisons a separate *reward model* is trained, i.e. a copy of a language model with a regression head that predicts a score for any answer. Second, the actual model (the *policy*) is trained with the reinforcement learning algorithm PPO [@schulmanProximalPolicyOptimization2017]: it generates answers, the reward model scores them, and the policy is updated towards higher scores. PPO additionally needs a *value model* (critic) that estimates which score to expect for a prompt, so that it can tell whether an answer was better or worse than expected. Finally, a frozen *reference model* (the starting model) keeps the policy from drifting too far, because a policy that is only optimized for the reward model quickly learns to exploit its weaknesses.
+
+Written as a formula, the policy $\pi_\theta$ is trained to maximize
+
+$$
+\mathbb{E}_{x,\, y \sim \pi_\theta}\big[r(x, y)\big] - \beta \, \mathrm{KL}\big(\pi_\theta \,\|\, \pi_{\text{ref}}\big),
+$$
+
+i.e. the expected reward of its answers $y$ to prompts $x$, minus a penalty for how far its token probabilities have moved away from the reference model $\pi_{\text{ref}}$. The factor $\beta$ sets the trade-off between the two. This objective is shared by all methods in this section; they only differ in where the reward comes from and how they estimate whether an answer was better than expected.
+
+In total, four large models have to be kept in memory and the training loop has to generate text online, which makes RLHF expensive and notoriously unstable. @fig-rlhf-setup shows this setup.
+
+```{ojs}
+//| echo: false
+//| output: false
+rlhfNodes = [
+  {id: "data",    x: 20,  y: 20,  use: ["RLHF", "DPO", "GRPO"], label: {RLHF: "Human comparisons", DPO: "Human preference pairs", GRPO: "Reference answers / tests"}},
+  {id: "policy",  x: 260, y: 20,  use: ["RLHF", "DPO", "GRPO"], label: {RLHF: "Policy (trained)", DPO: "Policy (trained)", GRPO: "Policy (trained)"}, hl: true},
+  {id: "rm",      x: 20,  y: 130, use: ["RLHF", "GRPO"],        label: {RLHF: "Reward model", DPO: "Reward model", GRPO: "Reward function (code)"}},
+  {id: "samples", x: 260, y: 130, use: ["RLHF", "GRPO"],        label: {RLHF: "Sampled answers", DPO: "Sampled answers", GRPO: "Group of G answers"}},
+  {id: "critic",  x: 500, y: 130, use: ["RLHF"],                label: {RLHF: "Value model (critic)", DPO: "Value model (critic)", GRPO: "Value model (critic)"}},
+  {id: "update",  x: 260, y: 250, use: ["RLHF", "DPO", "GRPO"], label: {RLHF: "PPO update", DPO: "DPO loss on pairs", GRPO: "Reward − group mean"}},
+  {id: "ref",     x: 500, y: 250, use: ["RLHF", "DPO", "GRPO"], label: {RLHF: "Reference model (frozen)", DPO: "Reference model (frozen)", GRPO: "Reference model (frozen)"}}
+]
+rlhfEdges = [
+  {d: "M350,70 L350,128",              use: ["RLHF", "GRPO"], t: "generate", tx: 356, ty: 104},
+  {d: "M260,155 L202,155",             use: ["RLHF", "GRPO"], t: "score",    tx: 206, ty: 148},
+  {d: "M110,70 L110,128",              use: ["RLHF", "GRPO"], t: "train / check", tx: 116, ty: 104},
+  {d: "M110,180 L110,265 L258,265",    use: ["RLHF", "GRPO"], t: "reward",   tx: 150, ty: 259},
+  {d: "M60,70 L60,285 L258,285",       use: ["DPO"],          t: "chosen vs. rejected", tx: 120, ty: 298},
+  {d: "M590,180 L442,262",             use: ["RLHF"],         t: "expected score", tx: 520, ty: 236},
+  {d: "M500,282 L442,282",             use: ["RLHF", "DPO", "GRPO"], t: "stay close", tx: 446, ty: 300},
+  {d: "M440,260 L470,260 L470,45 L442,45", use: ["RLHF", "DPO", "GRPO"], t: "update", tx: 476, ty: 110}
+]
+function rlhfDiagram(m) {
+  return htl.svg`<svg viewBox="0 0 700 310" style="width:100%;max-width:700px;font-family:inherit">
+    <defs><marker id="rlhf-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+    ${rlhfEdges.map(e => htl.svg`<g style="opacity:${e.use.includes(m) ? 1 : 0.06}">
+      <path d=${e.d} fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#rlhf-arr)"/>
+      <text x=${e.tx} y=${e.ty} font-size="10" fill="#64748b">${e.t}</text></g>`)}
+    ${rlhfNodes.map(n => htl.svg`<g style="opacity:${n.use.includes(m) ? 1 : 0.12}">
+      <rect x=${n.x} y=${n.y} width="180" height="50" rx="10" fill=${n.hl ? "#eef2ff" : "#fff"} stroke=${n.hl ? "#4338ca" : "#94a3b8"} stroke-width="1.5"/>
+      <text x=${n.x + 90} y=${n.y + 30} text-anchor="middle" font-size="12.5" font-weight="600" fill="#0f172a">${n.label[m]}</text></g>`)}
+  </svg>`;
+}
+```
+
+```{ojs}
+//| echo: false
+//| label: fig-rlhf-setup
+//| fig-cap: "The RLHF training setup. The highlighted policy is the only model that is trained in the end, all others only exist to produce its training signal."
+rlhfDiagram("RLHF")
+```
+
+Here, we look at two simpler procedures that have largely replaced classic RLHF in practice and that you can run on a single GPU.
+
+### Direct Preference Optimization (DPO)
+
+@rafailovDirectPreferenceOptimization2023 showed that the detour via a reward model and reinforcement learning is not necessary.
+Their method, Direct Preference Optimization (DPO), trains directly on preference pairs, i.e. a prompt with a *chosen* and a *rejected* answer.
+The loss increases the probability of the chosen answer and decreases the probability of the rejected one, both measured relative to a frozen copy of the starting model so that the model does not drift too far from it.
+This turns the problem into "a simple classification loss" that is stable and computationally lightweight, and the authors report that it matches or exceeds PPO-based RLHF on their tasks.
+
+The training data for DPO thus looks like this:
+
+```json
+{"prompt": "Summarize: ...",
+ "chosen": "A short, correct summary.",
+ "rejected": "A long summary that invents a detail."}
+```
+
+DPO has spawned a family of variants (IPO, KTO, ORPO, SimPO, ...) that, for example, work with single thumbs-up/thumbs-down labels instead of pairs (KTO) or merge the SFT and preference stage into one (ORPO). They are all available in Hugging Face's [TRL library](https://huggingface.co/docs/trl/index).
+
+### Reinforcement Learning with Verifiable Rewards (GRPO)
+
+For some tasks we do not even need human preferences because the correctness of an answer can be checked by a program: a math answer can be compared to the solution, generated code can be run against unit tests, a JSON output can be validated against a schema.
+Training on such signals is called *reinforcement learning with verifiable rewards*.
+
+The most widely used algorithm for this is Group Relative Policy Optimization (GRPO), introduced by @shaoDeepSeekMathPushingLimits2024 as a variant of PPO [@schulmanProximalPolicyOptimization2017] that needs considerably less memory.
+The procedure is illustrated in @fig-grpo:
+
+```{mermaid}
+%%| label: fig-grpo
+%%| fig-cap: One GRPO training step. The model samples a group of answers per prompt, each answer is scored by reward functions, and answers that score better than their group's average are made more likely.
+flowchart LR
+    P[Prompt] --> M[Model with LoRA adapter]
+    M --> A1[Answer 1]
+    M --> A2[Answer 2]
+    M --> A3[Answer ...]
+    M --> A4[Answer G]
+    A1 & A2 & A3 & A4 --> R[Reward functions<br>e.g. correct result? right format?]
+    R --> ADV[Advantage = reward minus<br>mean reward of the group]
+    ADV --> U[Update adapter:<br>above average answers more likely]
+    U --> M
+```
+
+1. For each prompt, the model generates a *group* of several answers.
+2. Each answer is scored by one or more reward functions, which are plain Python functions.
+3. Instead of training a separate value model to estimate the expected score (as PPO in RLHF does), GRPO simply compares each answer's reward to the average reward of its group. Answers that are better than their siblings get reinforced, worse ones get suppressed.
+
+The interactive illustration below shows one such group for the prompt *"A shop sells pens in packs of 12. How many pens are in 17 packs?"*. Tick the answers that the reward function accepts and watch how GRPO would update the model.
+
+```{ojs}
+//| echo: false
+//| output: false
+grpoAnswers = [
+  {text: "17 · 12 = 17 · 10 + 17 · 2 = 170 + 34 = 204", ok: true},
+  {text: "12 · 17 = 204", ok: true},
+  {text: "17 + 12 = 29 pens", ok: false},
+  {text: "Each pack has 12, so 17 packs have 12 · 17 = 214", ok: false},
+  {text: "10 packs are 120 pens, 7 packs are 84 pens, together 204", ok: true},
+  {text: "17 · 12 = 194", ok: false},
+  {text: "The answer is 204.", ok: true},
+  {text: "There are 12 pens in a pack.", ok: false}
+]
+grpoAdv = (rewards) => {
+  const m = d3.mean(rewards), sd = d3.deviation(rewards) ?? 0;
+  return rewards.map(r => sd > 1e-9 ? (r - m) / sd : 0);
+}
+```
+
+<details class="cd-details">
+<summary><span>Interactive illustration: group-relative advantages in GRPO</span><span class="cd-hint"></span></summary>
+
+:::: {.cd-grid}
+
+::: {.cd-card}
+<div class="cd-title">One group of answers <span class="cd-badge">GRPO</span></div>
+<div class="cd-desc">Reward 1 for every ticked answer, 0 otherwise. The advantage is the reward minus the group mean, divided by the group's standard deviation. Green answers become more likely, red ones less likely.</div>
+
+```{ojs}
+//| echo: false
+viewof grpoOk = Inputs.checkbox(d3.range(grpoAnswers.length), {
+  label: "rewarded", value: d3.range(grpoAnswers.length).filter(i => grpoAnswers[i].ok), format: i => `#${i + 1}`})
+grpoA = grpoAdv(grpoAnswers.map((_, i) => grpoOk.includes(i) ? 1 : 0))
+htl.html`<div>
+  <div class="cd-stats">
+    <span><b>${grpoOk.length}/${grpoAnswers.length}</b>rewarded</span>
+    <span><b>${(grpoOk.length / grpoAnswers.length).toFixed(2)}</b>group mean</span>
+    <span><b>${d3.sum(grpoA, Math.abs).toFixed(1)}</b>learning signal</span>
+  </div>
+  ${d3.max(grpoA, Math.abs) === 0 ? htl.html`<div class="cd-desc" style="color:#dc2626;font-weight:600">All answers got the same reward: every advantage is 0 and this prompt teaches the model nothing.</div>` : ""}
+  ${grpoAnswers.map((a, i) => htl.html`<div class="cd-sent" style=${`--c:${grpoA[i] > 0 ? "#059669" : grpoA[i] < 0 ? "#dc2626" : "#94a3b8"};-webkit-line-clamp:3`}>
+    <span class="cd-idx">#${i + 1} ${grpoA[i] >= 0 ? "+" : ""}${grpoA[i].toFixed(2)}</span>${a.text}</div>`)}
+</div>`
+```
+:::
+
+::: {.cd-card}
+<div class="cd-title">Which prompts teach something? <span class="cd-badge">group size</span></div>
+<div class="cd-desc">If the model solves a prompt with probability p, a group of G answers carries no signal when all G are right or all are wrong. Prompts that are far too easy or far too hard waste compute, larger groups help.</div>
+
+```{ojs}
+//| echo: false
+viewof grpoG = Inputs.range([2, 16], {step: 1, value: 8, label: "Group size G"})
+grpoCurve = d3.range(0, 1.001, 0.01).map(p => ({p, y: 1 - p ** grpoG - (1 - p) ** grpoG}))
+htl.html`<div class="cd-plot">${Plot.plot({
+  width: 330, height: 220, marginLeft: 45, style: {background: "transparent", fontSize: "10px"},
+  x: {label: "p (model solves prompt)", tickFormat: "%"}, y: {label: "groups with signal", tickFormat: "%", domain: [0, 1], grid: true},
+  marks: [Plot.areaY(grpoCurve, {x: "p", y: "y", fill: "#4338ca", fillOpacity: 0.15}), Plot.line(grpoCurve, {x: "p", y: "y", stroke: "#4338ca"}),
+    Plot.dot([{p: grpoOk.length / grpoAnswers.length, y: 1 - (grpoOk.length / grpoAnswers.length) ** grpoG - (1 - grpoOk.length / grpoAnswers.length) ** grpoG}], {x: "p", y: "y", fill: "#dc2626", r: 5, title: () => "success rate of the group on the left"})]
+})}</div>`
+```
+:::
+
+::::
+
+</details>
+
+This combination of group-relative advantages and programmatic rewards is the core of how current "reasoning models" are trained: the reward only checks the final answer, and the model has to find out by itself which kind of intermediate reasoning leads to correct answers.
+An interesting side note for this chapter: @schulmanLoRAWithoutRegret2025 report that for this kind of reinforcement learning LoRA matches full finetuning even with a rank of 1, since a scalar reward per answer carries far less information per example than a full demonstration in SFT.
+
+With both methods in mind, we can come back to the RLHF setup from @fig-rlhf-setup and compare which of its parts they still need:
+
+<details class="cd-details">
+<summary><span>Interactive illustration: what DPO and GRPO remove from RLHF</span><span class="cd-hint"></span></summary>
+
+::: {.cd-card}
+<div class="cd-title">Training setup <span class="cd-badge">RLHF → DPO / GRPO</span></div>
+<div class="cd-desc">Switch between the methods. Faded parts are not needed.</div>
+
+```{ojs}
+//| echo: false
+viewof rlhfMethod = Inputs.radio(["RLHF", "DPO", "GRPO"], {value: "DPO", label: "Method"})
+rlhfInfo = ({
+  RLHF: {models: 4, humans: "yes", online: "yes", note: "Reward model and critic are separate networks that have to be trained alongside the policy."},
+  DPO:  {models: 2, humans: "yes", online: "no",  note: "The preference pairs are used directly in a classification-like loss. No reward model, no critic, no text generation during training."},
+  GRPO: {models: 2, humans: "no",  online: "yes", note: "A program checks the answers, and the group average replaces the critic as the 'expected score'."}
+})[rlhfMethod]
+htl.html`<div>
+  ${rlhfDiagram(rlhfMethod)}
+  <div class="cd-stats">
+    <span><b>${rlhfInfo.models}</b>large models in memory</span>
+    <span><b>${rlhfInfo.humans}</b>human labels needed</span>
+    <span><b>${rlhfInfo.online}</b>generation during training</span>
+  </div>
+  <div class="cd-desc">${rlhfInfo.note}</div>
+</div>`
+```
+:::
+
+</details>
+
+### Unsloth
+
+Unsloth [@unsloth] is a python-module that implements LoRA- and QLoRA-finetuning in a very efficient way that further reduces training resource requirements.
+The gains do not come from a different learning algorithm but from engineering: the authors re-implemented the computationally heavy parts of the transformer (attention, MLP, the loss and their backward passes) as hand-written GPU kernels instead of relying on the generic implementations [@IntroducingUnsloth].
+They additionally provide dynamically quantized versions of popular models, which allows them to further reduce the memory footprint without losing too much performance.
+Besides supervised finetuning with LoRA and QLoRA, Unsloth also wraps the training procedures of this section (DPO and GRPO, building on the TRL library), which is why we use it for the following lab.
+
+:::{.callout-note}
+
+### 📝 Task
+
+Your turn!
+
+Open the [Unsloth GRPO notebook for Gemma 3 (1B)](https://colab.research.google.com/github/unslothai/notebooks/blob/main/nb/Gemma3_(1B)-GRPO.ipynb) in Google Colab and select a T4 GPU runtime. The notebook finetunes a small model with GRPO on grade school math problems (GSM8K).
+
+1. Before running anything, read through the notebook and find
+    * where the LoRA adapter is configured (which rank, which target modules?),
+    * the reward functions and what each of them rewards,
+    * the GRPO settings (how many answers per group, how many steps?).
+2. Start the training. It will take a while, so work on step 3 while it runs.
+3. Write one additional reward function and add it to the trainer. Reward functions in TRL receive the generated `completions` (and further dataset columns as keyword arguments) and return one float per completion, for example:
+
+```python
+def short_answer_reward(completions, **kwargs):
+    # one score per generated answer; c[0]["content"] is the answer text
+    return [-len(c[0]["content"]) / 1000 for c in completions]
+```
+
+  Ideas: penalize answers that are too long, reward answers that state the units, or reward a specific language. Watch the reward columns in the training log: which reward goes up first?
+
+4. Note in your notebook: what could the model learn that *maximizes* your reward without doing what you intended? (Keep this question in mind for the next session.)
+
+:::
+
+## Which approach when?
+
+| Situation | Approach |
+|---|---|
+| Model lacks knowledge that changes often | RAG (@sec-embeddings), not finetuning |
+| Model has the ability, but behaves inconsistently or ignores conventions; you have a metric and a few dozen examples | Prompt optimization (GEPA) |
+| You need a specific output format, style or domain language; you have hundreds to thousands of demonstrations | SFT with (Q)LoRA |
+| Good and bad answers are easier to compare than to write | DPO after SFT |
+| Correctness can be checked by a program | GRPO with verifiable rewards |
+| Huge, diverse dataset and enough compute | Full finetuning |
+
+These options are not exclusive: a typical project combines RAG for knowledge, a LoRA adapter for format and style, and an optimized prompt on top.
 
 ## Further Readings
 
 * The [huggingface-hub for PEFT-Methods](https://huggingface.co/docs/peft/main/en/index) is a great source to get an overview and a better hub to get to the original papers proposing the presented methods.
-
-* They also have a [nice blogpost](https://huggingface.co/blog/moe) about MoE-models.
+* The [TRL documentation](https://huggingface.co/docs/trl/index) covers SFT, DPO, GRPO and their variants with runnable examples.
+* @schulmanLoRAWithoutRegret2025 is a very readable account of when LoRA works as well as full finetuning.
+* Hugging Face also has a [nice blogpost](https://huggingface.co/blog/moe) about MoE-models.
