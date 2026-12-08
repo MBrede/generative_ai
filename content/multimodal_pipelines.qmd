@@ -21,6 +21,9 @@ d. Use an existing MCP server for local image generation, e.g. [DiffuGen](https:
 
 These are just a starting point; a quick web search will turn up more options and newer tools. Pick whichever fits your project.
 
+<!-- students had a hard time here, which i did not anticipate. local hardware constrains plus lousy download rates. and many missed the last session. 
+we could try giving resources but we have vpn problems on top. find a really small image gen model (e.g. stabilityai/sd-turbo or even smaller -> research task), also give the code from the colab here (first part) in a tip box. this should speed this session up.  -->
+
 ::: {#tip-fastapiImgGen .callout-tip collapse="true" appearance="minimal"}
 
 ## 💡 Tip
@@ -121,11 +124,14 @@ Let's compare!
 
 As you may have noticed, AI-generated images are not always great. We need some form of quality assurance — and, since we are building a pipeline, we want it automated. We could, of course, evaluate text and images manually (or, rather, by eyeballing it). This works well for small amounts of images. However, it is not scalable for larger amounts.
 
+<!-- emphasize that this is not an exhaustive list, just a starting point, in pyiqa alone there are tons of different metrics for different contexts.  -->
 There are several ways of automating this:
+<!-- if i read pyiqa correctly, you can also use at least clip and maybe even the llm-as-a-judge using only pyiqa -->
 
 - **Embedding-based.** Check if the image matches the text semantically, i.e. in meaning. One could translate the image back to text, using an image-to-text model, and compare this description to the original text using embeddings and a suitable distance metric, e.g. cosine. Or embed both image and text directly with a multi-modal model (e.g. CLIP [@radfordLearningTransferableVisual2021]) and calculate the distance between them. A higher score means higher semantic similarity between image and text.
 - **LLM-as-a-judge.** Send image and text to a vision-capable LLM and ask it to judge the fit directly — the same pattern we already used for text (@sec-llmjudge) [@zheng2023judging], just with a multimodal model.
 - **Image quality scores.** The above only checks whether the image fits the text, not whether the image itself is any good. For that, no-reference image quality metrics like BRISQUE [@mittal2012brisque] or NIQE [@mittal2013niqe] estimate quality from the image alone, without needing a reference image or human ratings at generation time. Both are pretrained and ready to use, e.g. via the [IQA-PyTorch](https://github.com/chaofengc/IQA-PyTorch) package, which bundles many such metrics behind one interface.
+<!--  - train your own rating model on a large data set of human rated images. (research: is there such a dataset? AVA dataset? is there such a metric on pyiqa? NIMA?) -->
 
 ::: {#tip-pyiqa .callout-tip collapse="true" appearance="minimal"}
 
